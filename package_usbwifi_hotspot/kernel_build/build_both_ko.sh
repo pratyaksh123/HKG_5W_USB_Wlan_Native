@@ -245,7 +245,17 @@ replacement_remove = """\tRTW_INFO("+rtw_dev_remove\\n");
 
 \tdvobj->processing_dev_remove = _TRUE;
 
-\tif (usb_drv.drv_registered == _TRUE) {
+"""
+
+# The standalone hotspot can use numbered interfaces. Native Android needs
+# wlan0 released on every unplug, before the next USB probe assigns a name.
+if native:
+    replacement_remove += """\tif (usb_drv.drv_registered == _TRUE)
+\t\trtw_set_surprise_removed(padapter);
+
+"""
+else:
+    replacement_remove += """\tif (usb_drv.drv_registered == _TRUE) {
 \t\tstruct pwrctrl_priv *pwrctl_u = dvobj_to_pwrctl(dvobj);
 \t\trtw_set_surprise_removed(padapter);
 \t\trtw_set_drv_stopped(padapter);
@@ -273,7 +283,9 @@ replacement_remove = """\tRTW_INFO("+rtw_dev_remove\\n");
 \t\treturn;
 \t}
 
-\trtw_set_drv_stopped(padapter);
+"""
+
+replacement_remove += """\trtw_set_drv_stopped(padapter);
 \trtw_intf_stop(padapter);
 \trtw_os_ndevs_unregister(dvobj);
 

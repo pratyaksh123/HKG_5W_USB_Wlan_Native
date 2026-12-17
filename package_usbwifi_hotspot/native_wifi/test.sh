@@ -112,7 +112,9 @@ rmdir "$usb"
 mv "$net/wlan0" detached
 project
 [ "$delay" = 0 ]
-grep -q 'remove bcmdhd' calls
+[ -z "$current" ]
+[ "$last_ready" = 5 ]
+if grep -q 'remove bcmdhd' calls; then exit 1; fi
 mkdir "$usb"
 mv detached "$net/wlan0"
 echo 8 > "$net/wlan0/ifindex"
@@ -124,4 +126,18 @@ project
 project
 [ "$(grep -c 'iap2.debug.trigger --ei comp 5' calls)" -eq 1 ]
 [ "$(grep -c 'NemAp native' calls)" -eq 2 ]
+# Fast replug: the service sees a new ifindex without observing absence.
+mv ready lost
+echo 11 > "$net/wlan0/ifindex"
+project
+[ "$current" = 11 ]
+[ "$last_ready" = 8 ]
+[ "$delay" -gt 0 ]
+[ "$(grep -c 'NemAp native' calls)" -eq 3 ]
+[ "$(grep -c 'iap2.debug.trigger --ei comp 5' calls)" -eq 1 ]
+mv lost ready
+project
+project
+[ "$last_ready" = 11 ]
+[ "$(grep -c 'iap2.debug.trigger --ei comp 5' calls)" -eq 2 ]
 echo "Native Wi-Fi service tests passed"

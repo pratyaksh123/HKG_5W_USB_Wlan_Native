@@ -31,7 +31,13 @@ adb shell 'logcat -d' | grep -Ei 'HKG-T3U|WifiService|WifiMonitor|hostapd|AirPla
 
 The service also writes `t3u.log` in its installed package directory. If the session still says Wired, capture the session and audio lines before changing other settings. If there is no IP, check the HAL bind and Android hotspot logs first.
 
-## Link and address events (1.1.0)
+## USB replug test (1.1.2)
+
+Version 1.1.0 worked for wireless CarPlay audio on a Santa Fe with tcc897x, but unplugging during projection left the old wlan0 registered. Subsequent connections appeared as eth1 and eth2. Version 1.1.1 uses the driver unregister path on physical disconnect. Version 1.1.2 also leaves bcmdhd unloading to Android's Wi-Fi HAL during SoftAP shutdown. Both changes need vehicle testing.
+
+Reboot after updating to load the new kernel module. With the vehicle parked, start CarPlay and play music. Unplug the T3U, check that wlan0 disappears, then reconnect it. Check that wlan0 returns with a different ifindex, gets IPv4 and triggers one iAP2 request. Confirm audio resumes. Repeat with a quick replug. If recovery fails, capture the interface list and logcat before rebooting.
+
+## Link and address events
 
 The service uses Linux route Netlink to watch for `wlan0` appearing or disappearing and IPv4 addresses being added or removed. It checks Realtek ownership through `/proc/net/rtl88x2bu/wlan0`. A physical USB insertion alone cannot start projection until the driver registers the interface.
 

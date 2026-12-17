@@ -24,9 +24,7 @@ project() {
     delay=0
     index=0
     if [ ! -d "$usb" ] || [ ! -f "$net/wlan0/ifindex" ]; then
-        if [ -d /sys/module/88x2bu/holders/bcmdhd ]; then
-            rmmod bcmdhd || return 1
-        fi
+        # Android's Wi-Fi HAL handles bcmdhd teardown when SoftAP stops.
         # Realtek procfs can appear after NEWLINK without another notification.
         # Keep checking until both entries are ready or both are gone.
         if [ -d "$net/wlan0" ] || [ -d "$usb" ]; then delay=1; fi
