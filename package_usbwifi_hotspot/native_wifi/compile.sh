@@ -11,7 +11,4 @@ for platform in tcc897x tcc803x; do
 done
 # Linux 3.18 host tools predate GCC 10's -fno-common default.
 sed -i '/^HOSTCFLAGS[[:space:]]*=/s/$/ -fcommon/' Makefile
-export HKG_NATIVE=1
-# Reuse the original Linux build without its Windows drive mounts or WSL chroot.
-sed -n "/^cat << 'INNER_EOF'/,/^INNER_EOF$/p" /project/kernel_build/build_both_ko.sh | sed '1d;$d' > /tmp/build.sh
-bash /tmp/build.sh
+exec bash /project/kernel_build/build_both_ko.sh

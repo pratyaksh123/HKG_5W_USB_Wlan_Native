@@ -1,184 +1,19 @@
-# 업데이트 내역
+# Native USB Wi-Fi for Gen5W
 
-HKG Gen5W USB Wi-Fi Hotspot (AP) & Client (STA) Enabler의 버전별 변경 사항입니다.
-자동 업데이트(OTA)가 켜져 있으면 인터넷 연결 시 최신 버전이 자동으로 설치됩니다. 현재 버전은 대시보드 상단에서 확인할 수 있습니다.
+## Unreleased
 
----
+- This fork now builds only `usbwifi.native`. The Android shell and kernel module checks run directly in the native packager.
+- Removed the standalone AP/STA installer, dashboard, OTA assets and separate Wi-Fi daemons. For that package’s history, see the [original HKG changelog](https://github.com/GRT47/HKG_5W_USB_Wlan/blob/v2.0.12/CHANGELOG.md).
 
-## v2.0.12 — 2026-12-03
+## 1.1.2
 
-### 수정 (순정 Wi-Fi 미탑재 차량 지원 및 데몬 안정화)
-- **순정 `/system/bin/wpa_supplicant` · `hostapd` 부재 차량 연결 멈춤 해결** ([#3](https://github.com/GRT47/HKG_5W_USB_Wlan/issues/3)):
-  - 원인: 일본 SoftBank 등 순정 Wi-Fi가 탑재되지 않은 Gen5W 차량(`init.tcc803x.wifi.broadcom.rc` 부재)에는 `/system/bin/wpa_supplicant`와 `/system/bin/hostapd`가 없어, 주변 Wi-Fi 검색(`survey_info`)은 동작하지만 실제 연결이 진행되지 않고 `연결 중...`에 멈추는 문제가 있었습니다.
-  - 수정:
-    - `w1.fi` `wpa_supplicant` 2.10 · `hostapd` 2.10을 **ARMv7 정적 바이너리(`musl` + `libnl-tiny`, 공유 라이브러리 의존성 없음)**로 크로스컴파일해 패키지(`bin/`)와 OTA(`ota/wpa_supplicant.gz.b64`, `ota/hostapd.gz.b64`)에 함께 배포합니다.
-    - 순정 Wi-Fi 탑재 차량은 기존과 동일하게 `/system/bin/wpa_supplicant` / `/system/bin/hostapd`(`hostapd_usb`)를 우선 사용하며, 없는 차량에서만 자동으로 내장/OTA 정적 바이너리로 폴백합니다.
-    - `UsbWifiStatusMain`에서 시스템 바이너리 부재 시 부팅 직후 필요한 폴백 모듈을 GitHub OTA로 자동 다운로드(`sha256` 검증 + `gunzip` + `chmod 755`)해 설치합니다.
-- **데몬 중복 실행 레이스·무한 재시작 루프·sysfs 경고 수정**:
-  - `mkdir "$TMP_DIR/daemon.lockdir"` 원자적 락을 추가해 재설치/부팅 시 데몬 2개가 동시에 실행되던 레이스를 차단했습니다.
-  - 실행 바이너리가 없으면 `daemon_error.txt`(`missing_wpa_supplicant` / `missing_hostapd`) 기록 후 UI에 명확히 안내하고 30초 백오프를 적용하며, 프로세스 생존(`/proc/$pid`)을 실제 확인한 뒤에만 시작 완료를 기록합니다.
-  - USB modeswitch 복구 시 `$_d/authorized` 쓰기 가능 여부를 먼저 확인해 불필요한 오류 로그를 제거했습니다.
+- Left `bcmdhd` unloading to Android’s Wi-Fi HAL during hotspot shutdown. The native service still resets its interface tracking on disconnect.
 
----
+## 1.1.1
 
-## v2.0.11 — 2026-12-02
+- Changed physical USB disconnect handling to unregister the old network interface, allowing the next adapter connection to reuse `wlan0`.
 
-### 수정 (클라이언트 / STA 모드)
-- **Wi-Fi 선택 후 '연결 중' 무한 대기 수정** ([#2](https://github.com/GRT47/HKG_5W_USB_Wlan/issues/2)):
-  - 원인: 순정 Android 4.4.2 셸(`/system/bin/sh`, `mksh`)에 `printf`, `usleep`, `head` 명령이 없어 `write_wpa_network_block()`, `wpa_escape()`, `send_wpa_ctrl()`, `saved_sta.conf` 탭 파싱(`_tab`), `is_sta_healthy()`가 실패하고, `wpa_supplicant.conf`에 `network={}` 블록이 전혀 기록되지 않으며(`77 bytes`) 매 호출마다 10초씩 지연되었습니다.
-  - 수정:
-    - `raw_print()` / `raw_println()` 헬퍼를 추가해 `mksh`에서는 내장 `print -r --` / `print -rn --`을 사용하고, `saved_sta.conf` 구분자(`_tab` 리터럴 탭, `_cr` `KSH_VERSION` 분기)와 `is_sta_healthy()`(`head -n 1`·`grep -E` 제거)까지 순정 셸 100% 호환으로 교체했습니다.
-    - `send_wpa_ctrl()`의 `usleep 200000` 루프(실제 10초 대기)를 최대 3초 대기로 단축하고, `sta_link_up()`이 동글 미연결 시 `operstate` 부재 에러를 출력하지 않도록 보강했습니다.
-- **`wpa_ctrl` 소켓 연결·폴링 개선 (`UsbWifiStatusMain`)**:
-  - `KICK_CONNECT`에서 이미 스캔 중인 상태에서도 즉시 재결합을 시도하도록 `REASSOCIATE`를 우선 전송하고(`RECONNECT` 폴백), 대시보드 `POLL` 요청을 3초 간격으로 스로틀링하며 `COMPLETED` 상태에서만 `SIGNAL_POLL`을 호출해 `wpa_supplicant.log` 도배를 줄였습니다.
+## 1.1.0
 
-### 개발 / 검증
-- `build_package.py`에 `verify_shell_compat()` 검증 단계를 추가해 순정 Android 4.4.2에 없는 셸 명령(`printf`, `usleep`, `head`, `tail`, `awk`, `sed`, `tr`, `cut`, `pgrep`, `pkill`, `pidof`, `seq`)이 가드 없이 스크립트에 포함되면 빌드를 즉시 차단합니다.
-
----
-
-## v2.0.10 — 2026-11-26
-
-### 수정 (클라이언트 / STA 모드)
-- **8851BU/듀얼 인터페이스(`rtwlan1`) UI 미표시 수정**: 대시보드가 `rtwlan1`을 제외하고 `rtwlan0`만 읽던 문제를 수정해, 데몬과 동일하게 실제 활성 `rtwlan*` 인터페이스를 조회하도록 통일했습니다. 이제 연결 상태·IP·신호 세기·데이터 사용량이 정상 표시됩니다.
-- **`wpa_supplicant` 제어 소켓 직접 연동 (`LocalSocket SOCKET_DGRAM`)**: `wpa_cli`가 없는 헤드유닛에서도 UI 프로세스가 `/data/misc/wifi/usbwifi_hotspot/wpa_ctrl` 소켓에 직접 `RECONNECT`/`SCAN`/`STATUS`/`SIGNAL_POLL`/`SCAN_RESULTS` 명령을 보내도록 구현해 `SIGHUP` 방식의 불확실성과 `survey_info` 스캔 경합을 해소했습니다(불가 시 기존 `SIGHUP` 폴백 유지).
-- **Wi-Fi 끊김/로밍 시 LTE 블랙홀 및 재연결 불가 수정**: 외부 Wi-Fi 연결이 끊기거나 다른 AP로 로밍할 때 `table 62`·`9800` 정책 라우팅·이전 DHCP IP·`ndc` 기본 DNS가 남아 순정 LTE(블루링크/기아커넥트/OTA)가 먹통 되거나 새 AP에서 DHCP를 못 받던 문제를 수정했습니다.
-- **순정 `wlan0`(무선 카플레이/안드로이드 오토) 및 `rmnet` 충돌 방지 / 정확한 서브넷 CIDR 반영**: `pref 9780`(순정 `wlan0` 대역)·`pref 9785/9786`(`rmnet0/rmnet1` 소스 IP) 예외 규칙을 `9800`보다 먼저 적용하고, `/24` 고정 대신 커널 라우팅의 실제 프리픽스(예: iPhone 핫스팟 `/28` 등)를 사용합니다.
-- **신호 세기(`staRssi`) `-50 dBm` 고정 버그 및 종료 시 연결 오탐 수정**: 초기값을 `-- dBm`으로 고쳐 `SIGNAL_POLL` / `rx_signal` 실측값이 정상 반영되게 하고, `wpa_supplicant`가 살아 있을 때만 `operstate=up`을 연결됨으로 판단합니다.
-- **개방형(비밀번호 없는) Wi-Fi 및 특수문자 SSID/비밀번호 지원**: STA 모달에서 비밀번호 공란(개방형) 연결과 `saved_sta.conf` 저장을 허용하고, `"`·`\`·`=`·공백이 들어간 SSID/비밀번호가 훼손되지 않도록 이스케이프 및 탭 구분 포맷을 적용했습니다.
-- **제거 스크립트(`preun.sh`) 및 규제 도메인 보완**: `wpa_supplicant.conf`에 `country=KR`을 추가하고, 제거 시 `rtwlan1` 규칙·STA 정책 라우팅·LTE 기본 DNS까지 깔끔히 원복합니다.
-
-### 개선 (클라이언트 UI)
-- **업데이트 완료 안내 팝업 추가**: GitHub OTA 업데이트(재설치 포함)가 반영되면 변경 내역 팝업을 화면에 한 번 자동으로 표시하며(30초 자동 닫힘 / [대시보드 열기] / [확인 (닫기)]), 이후에도 상세 정보 화면의 `[📋 업데이트 내역]` 버튼이나 하단 버전 표시를 터치해 언제든 다시 확인할 수 있습니다.
-- **주변 Wi-Fi 목록 신호 세기순 정렬 및 페이지 이동**: 연결 중인 AP → 강한 신호(RSSI) 순으로 정렬하고 `◀ 이전` / `다음 ▶` 페이지 버튼을 추가해 주변에 Wi-Fi가 많아도 5GHz 핫스팟이 4개 제한에 가려지지 않습니다.
-- **저장된 Wi-Fi 터치 재연결 및 삭제**: 3번 패널의 저장된 Wi-Fi를 터치해 바로 연결하거나 `✕` 버튼으로 삭제할 수 있으며, `STA_SSID`가 비어 있을 때도 저장된 네트워크 자동 연결이 동작합니다(수동 연결 해제 시에는 자동 재연결 일시 정지).
-
----
-
-## v2.0.9 — 2026-11-18
-
-### 수정
-- **RTL8831BU/RTL8851BU 콜드 부팅 시 가상 CD-ROM(`0bda:1a2b`) 전환 멈춤 현상 수정** ([#1](https://github.com/GRT47/HKG_5W_USB_Wlan/issues/1)):
-  - 원인: 콜드 부팅 시 `usb-storage`가 CD-ROM을 마운트한 상태에서 `8851bu.ko`가 Bulk-IN CSW(`USBS`) 응답을 비우지 않고 연속 CBW를 전송해 엔드포인트 STALL이 발생하고, `-ENODEV`를 즉시 반환해 3ms 만에 `usb-storage`가 재바인딩(`scsi host1`)되어 동글이 먹통이 되는 문제가 있었습니다.
-  - 수정:
-    - 커널 드라이버(`8851bu*.ko`) 및 유저스페이스(`UsbWifiStatusMain modeswitch` `usbfs` BOT) 모두 표준 `StandardEject` 규격(`ALLOW MEDIUM REMOVAL` + CSW 수신 → `START STOP UNIT / Eject` + CSW 수신)을 준수하고, 동글이 버스에서 분리될 때까지 최대 800~900ms 대기하여 `usb-storage` 재바인딩을 차단합니다 (OTA 업데이트만으로도 즉시 적용).
-    - 부팅 중 `sys.boot_completed=1` 대기 루프에서도 `0bda:1a2b` 감지 시 선제 전환을 수행하며, 2회 이상 전환 지연 시 `sysfs authorized` `0→1` 토글로 물리 재연결 없이 USB 포트를 자동 복구합니다.
-    - Dalvik `FileChannel.tryLock()`의 `EAGAIN` 예외로 UI 데몬이 중복 실행되던 경고를 정상 종료로 처리했습니다.
-
----
-
-## v2.0.8 — 2026-11-08
-
-### 수정
-- **외부 Wi-Fi(STA) 연결이 시작되지 않던 문제 수정**: 헤드유닛의 `wpa_supplicant`는 Android 시스템이 명령을 보내 줘야 Wi-Fi 검색과 연결을 시작합니다. 그런데 이 패키지에는 그 명령을 보낼 도구(`wpa_cli`)가 없어서, Wi-Fi를 선택해도 연결 시도가 한 번도 일어나지 않았습니다. 이제 서비스가 직접 검색·연결을 요청하고, 연결되지 않으면 30초마다 다시 시도합니다.
-- **"연결됨" 오표시 수정**: 핫스팟 모드에서 외부 Wi-Fi 모드로 바꾼 뒤, 실제로는 연결되지 않았는데 연결된 것으로 판단하던 문제를 고쳤습니다. 이제 실제 인증까지 끝난 경우에만 연결됨으로 표시하고 IP를 받기 시작합니다.
-
----
-
-## v2.0.7 — 2026-11-08
-
-### 수정
-- **한국 채널(12·13번) 외부 Wi-Fi 연결 지원**: 무선랜카드에 국가 코드가 지정되지 않아 2.4GHz 12·13번 채널을 쓰는 Wi-Fi(일부 공유기·스마트폰 핫스팟)에 연결하지 못할 수 있었습니다. 이제 국가 코드를 한국(`KR`)으로 지정합니다. 업데이트 직후에도 바로 적용되며, 차량을 껐다 켜면 드라이버를 로드할 때부터 적용됩니다.
-
-### 개선
-- 외부 Wi-Fi 연결 진단 로그에 스캔 결과와 각 Wi-Fi를 연결 대상에서 제외한 이유를 함께 기록합니다.
-
----
-
-## v2.0.6 — 2026-11-08
-
-### 개선
-- **외부 Wi-Fi(STA) 연결 진단 로그 강화**: 헤드유닛의 시스템 로그 버퍼가 작아서, Wi-Fi 연결에 실패한 이유(비밀번호 오류, 연결 끊김 사유 등)가 로그에 남지 않았습니다. 이제 `wpa_supplicant` 로그를 계속 파일로 기록합니다(최대 256KB). USB 로그 저장 시 `wpa_supplicant.log`에 포함됩니다.
-
----
-
-## v2.0.5 — 2026-11-08
-
-v2.0.3·v2.0.4의 긴급 수정 버전입니다. **v2.0.3 또는 v2.0.4를 받은 차량은 반드시 업데이트하세요.**
-
-### 수정
-- **외부 Wi-Fi(STA)·핫스팟(AP)이 시작되지 않던 문제 수정**: v2.0.3에서 비밀번호 보호를 위해 설정 파일 권한을 바꾼 뒤, `wpa_supplicant`가 설정 파일을 읽지 못했습니다(`Permission denied`). 그래서 Wi-Fi를 선택해도 연결되지 않고 30초마다 다시 시작되기만 했습니다. v2.0.4의 수정도 이 문제를 해결하지 못했습니다.
-  - 원인: Android의 `wpa_supplicant`와 `hostapd`는 시작 직후 `wifi` 사용자 권한으로 낮춰 실행되는데, 설정 파일이 root 소유로 남아 있어 읽을 수 없었습니다.
-  - 이제 설정 파일을 `wifi` 소유로 만들어 다른 앱은 읽을 수 없게 합니다. 소유자를 바꿀 수 없는 기기에서는 v2.0.2와 같이 읽기 권한을 열어 둡니다.
-  - Wi-Fi 서비스가 시작 직후 종료되면 권한을 완화해서 자동으로 한 번 더 시도합니다.
-
----
-
-## v2.0.4 — 2026-11-08
-
-> ⚠️ 이 버전에도 v2.0.3의 Wi-Fi 시작 문제가 남아 있습니다. v2.0.5로 업데이트하세요.
-
-### 수정
-- **외부 Wi-Fi 검색 목록의 이름 깨짐 수정**: RTL8831BU/RTL8851BU(`8851bu`) 동글에서 Wi-Fi 이름이 `0 42880 [WPA2][WEP][WPS][ESS][P] iptime`처럼 앞에 숫자와 괄호가 붙어 보이던 문제를 고쳤습니다. 이 경우 모든 Wi-Fi가 잠금 없는 Wi-Fi로 표시됐는데, 이 문제도 함께 고쳤습니다. 이름에 띄어쓰기가 있거나 `[`로 시작하는 Wi-Fi도 올바르게 표시되고, 숨겨진 Wi-Fi는 목록에서 제외됩니다.
-
----
-
-## v2.0.3 — 2026-11-08
-
-보안 및 안정성 업데이트입니다.
-
-> ⚠️ 이 버전에는 Wi-Fi가 시작되지 않는 문제가 있습니다. v2.0.4로 업데이트하세요.
-
-### 보안
-- **설정 파일 처리 방식 변경**: 주변 Wi-Fi의 이름(SSID)에 `$( )`, `` ` ``, `;` 같은 특수문자가 있으면, 그 Wi-Fi를 선택했을 때 헤드유닛에서 명령이 실행될 수 있던 문제를 수정했습니다.
-- **Wi-Fi 비밀번호 노출 방지**
-  - 핫스팟/외부 Wi-Fi 비밀번호가 든 설정 파일을 다른 앱이 읽을 수 없도록 권한을 낮췄습니다.
-  - USB 메모리로 로그를 저장할 때 비밀번호(`wpa_passphrase`, `psk`)를 `********`로 가려서 저장합니다. 로그를 공유해도 비밀번호가 함께 넘어가지 않습니다.
-
-### 수정
-- **공백이 들어간 Wi-Fi 이름 연결 불가 문제 수정**: `Galaxy S23 1A2B`처럼 이름에 띄어쓰기가 있는 외부 Wi-Fi에 연결되지 않던 문제를 고쳤습니다.
-- **한글 Wi-Fi 이름 지원**: `홍길동의 iPhone`처럼 한글이나 따옴표·역슬래시가 들어간 Wi-Fi 이름이 검색 목록에 깨져 보이거나 연결되지 않던 문제를 고쳤습니다.
-- **핫스팟 서비스 멈춤 수정**: 핫스팟 시작 중 DHCP 서버(dnsmasq)가 바로 종료되면 서비스 전체가 멈추고, 이후 대시보드 조작(재시작·모드 전환)이 반영되지 않던 문제를 고쳤습니다.
-- **네트워크 설정 잔여물 정리**: IP 대역 변경, 모드 전환, 재시작 후에도 이전 NAT·DNS 전달·라우팅 규칙이 남아 쌓이던 문제를 고쳤습니다.
-- 설정 파일 저장에 실패하면 "완료" 대신 오류를 표시합니다. OTA 업데이트 실패도 이제 정확히 표시됩니다.
-
-### 개선
-- **외부 Wi-Fi(STA) 모드 부하 감소**: 5초마다 라우팅 규칙을 지웠다가 다시 넣던 동작을 연결 정보가 바뀔 때만 하도록 바꿨습니다. 순간적인 통신 끊김이 줄어듭니다.
-- **내부 저장소 쓰기 감소**: 진단 스냅샷은 10초에서 60초 간격, STA 로그 수집은 5초에서 15초 간격으로 줄여 eMMC 마모와 CPU 사용을 줄였습니다.
-- 서비스를 정지할 때 각 프로세스가 완전히 종료될 때까지 기다린 뒤 다음 단계로 넘어갑니다.
-
-### 알려진 제한 사항
-- OTA 업데이트 파일은 아직 디지털 서명으로 검증하지 않습니다. 공용 Wi-Fi처럼 신뢰할 수 없는 망에서 STA 모드를 사용할 때 불안하다면, 대시보드에서 `[자동 업데이트]`를 꺼 두세요.
-- 핫스팟 IP 대역은 `/24`(`AP_PREFIX=24`)만 지원합니다.
-
----
-
-## v2.0.2 — 2026-11-01
-
-- 외부 Wi-Fi(STA) 연결 해제 후 프로세스가 제대로 정리되지 않던 문제 수정
-- DHCP 서버(dnsmasq) 시작 시 타이밍 문제 수정
-- STA 모드에서 5GHz Wi-Fi 검색 및 연결 해제 후 재연결 개선
-- 재부팅 전에 남아 있던 재시작·검색 요청이 부팅 직후 다시 실행되던 문제 수정
-- RTL8851BU(`8851bu`) 커널 모듈 로딩 옵션 수정
-
-## v2.0.1 — 2026-11-01
-
-- 부팅 시 `[MAP]` 버튼 감지 기능이 자동으로 시작되도록 수정
-- `[MAP]` 버튼을 반복해서 길게 눌렀을 때 대시보드가 다른 화면 뒤에 가려지던 문제 수정
-
-## v2.0.0 — 2026-11-01
-
-- **Wi-Fi 6 무선랜카드 지원 추가**: Realtek RTL8831BU / RTL8851BU(`8851bu`) 계열을 기존 RTL8812BU / RTL8822BU(`88x2bu`)와 함께 지원합니다.
-- 일부 Wi-Fi 6 동글이 처음에 가상 CD-ROM(`0bda:1a2b`)으로 인식될 때 자동으로 무선랜 모드로 전환합니다.
-- 지원 차종·무선랜카드·사용 방법을 담은 README 추가
-
-## v1.9.0 — 2026-11-01
-
-- **물리 `[MAP]` 버튼 3초 길게 누르기로 대시보드 호출**: 짧게 누르면 기존처럼 지도 화면으로 이동합니다.
-
-## v1.8.0 — 2026-10-31
-
-- **GitHub 자동 업데이트(OTA) 추가**: 인터넷에 연결되면 이 저장소의 최신 버전을 확인하고, SHA-256 값을 확인한 뒤 대시보드와 서비스를 재부팅 없이 업데이트합니다.
-- EV6 / 아이오닉 5 / K8 / 니로 EV에서 외부 Wi-Fi(STA) 호환성 개선 (검색 결과·연결 상태·신호 세기 표시)
-- 내부 `eth0` 대역(`192.168.0.x`)과의 충돌 자동 방지
-
-## v1.7.0 — 2026-10-31
-
-- **8:3 와이드 전체 화면 대시보드** 적용
-- 대시보드 안에서 쓰는 터치 키보드 추가 (SSID·비밀번호 입력)
-- **AP(핫스팟) / STA(외부 Wi-Fi 수신) 듀얼 모드** 추가
-
-## v1.6.0 — 2026-10-31
-
-- 최초 공개 버전
-- NEMESIS 설치 패키지 빌더, 화면 상태 표시(오버레이) UI, RTL8812BU 커널 모듈 빌드 스크립트
+- Added Netlink monitoring for link and IPv4 changes. The service rechecks partially initialized adapters and requests a new iAP2 session when a new interface gets an address.
+- Confirmed wireless CarPlay audio on a Hyundai Santa Fe with the Archer T3U. Unplugging during projection left the old interface registered.

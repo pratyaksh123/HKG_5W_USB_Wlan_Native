@@ -1,16 +1,104 @@
-"""Build a standalone native T3U NEMESIS package, separate from HKG hotspot OTA."""
+"""Build the native USB Wi-Fi NEMESIS installer for Gen5W."""
+from __future__ import annotations
+
+import re
 import struct
-import sys
 import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-sys.path.insert(0, str(ROOT))
-from build_package import parse_elf32_ko, verify_shell_compat
-
 OUT = ROOT / "build-native" / "out"
 VERMAGIC = "3.18.24-tcc SMP preempt mod_unload ARMv7 p2v8 "
+
+
+def parse_elf32_ko(ko_path: Path) -> tuple[set[str], dict[str, list[str]], int]:
+    data = ko_path.read_bytes()
+    if data[:4] != b"\x7fELF" or data[4] != 1:
+        raise RuntimeError(f"{ko_path.name} is not a 32-bit ELF binary")
+    e_shoff, _, _, _, e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<IIIHHHH", data, 32)
+    sections = []
+    for i in range(e_shnum):
+        off = e_shoff + i * e_shentsize
+        sections.append(struct.unpack_from("<IIIIIIIIII", data, off))
+    shstr_off, shstr_size = sections[e_shstrndx][4], sections[e_shstrndx][5]
+    shstr = data[shstr_off : shstr_off + shstr_size]
+
+    sec_by_name = {}
+    for sh in sections:
+        name_end = shstr.find(b"\x00", sh[0])
+        name = shstr[sh[0] : name_end].decode("ascii", errors="ignore")
+        sec_by_name[name] = sh
+
+    undef_syms: set[str] = set()
+    if ".symtab" in sec_by_name and ".strtab" in sec_by_name:
+        sym_sh = sec_by_name[".symtab"]
+        str_sh = sec_by_name[".strtab"]
+        strtab = data[str_sh[4] : str_sh[4] + str_sh[5]]
+        sym_off, sym_size, sym_entsize = sym_sh[4], sym_sh[5], sym_sh[9] or 16
+        for pos in range(sym_off, sym_off + sym_size, sym_entsize):
+            st_name, _, _, st_info, _, st_shndx = struct.unpack_from("<IIIBBH", data, pos)
+            if st_shndx == 0 and st_name != 0:
+                end = strtab.find(b"\x00", st_name)
+                sname = strtab[st_name:end].decode("ascii", errors="ignore")
+                if sname:
+                    undef_syms.add(sname)
+
+    modinfo: dict[str, list[str]] = {}
+    if ".modinfo" in sec_by_name:
+        mi_sh = sec_by_name[".modinfo"]
+        raw_mi = data[mi_sh[4] : mi_sh[4] + mi_sh[5]]
+        for item in raw_mi.split(b"\x00"):
+            if b"=" in item:
+                k, v = item.decode("ascii", errors="ignore").split("=", 1)
+                modinfo.setdefault(k, []).append(v)
+
+    this_mod_size = sec_by_name[".gnu.linkonce.this_module"][5] if ".gnu.linkonce.this_module" in sec_by_name else 0
+    return undef_syms, modinfo, this_mod_size
+
+
+def verify_shell_compat(scripts: dict[str, str]) -> None:
+    """Ensure generated shell scripts do not call commands missing on stock Android 4.4.2 mksh."""
+    banned = re.compile(
+        r"(?:^|[|;&`(\s])(printf|usleep|head|tail|awk|sed|tr|cut|pgrep|pkill|pidof|seq)(?:\s|$|[;|&)`])"
+    )
+    errors: list[str] = []
+    for name, content in scripts.items():
+        in_ksh_guard = False
+        in_ksh_else = False
+        heredoc_end: str | None = None
+        for lineno, line in enumerate(content.splitlines(), 1):
+            stripped = line.strip()
+            if heredoc_end is not None:
+                if stripped == heredoc_end:
+                    heredoc_end = None
+                continue
+            if "<<" in line and not stripped.startswith("#"):
+                m_hd = re.search(r"<<-?\s*['\"]?([A-Za-z0-9_]+)['\"]?", line)
+                if m_hd:
+                    heredoc_end = m_hd.group(1)
+            if not stripped or stripped.startswith("#"):
+                continue
+            if "KSH_VERSION" in line and stripped.startswith("if "):
+                in_ksh_guard = True
+                in_ksh_else = False
+                continue
+            if in_ksh_guard and stripped == "else":
+                in_ksh_else = True
+                continue
+            if in_ksh_guard and stripped == "fi":
+                in_ksh_guard = False
+                in_ksh_else = False
+                continue
+            if in_ksh_else:
+                continue
+            code_part = re.sub(r"\s+#.*$", "", line)
+            m = banned.search(code_part)
+            if m:
+                errors.append(f"{name}:{lineno}: unguarded '{m.group(1)}' not in stock Android 4.4: {stripped}")
+    if errors:
+        raise RuntimeError("Shell compatibility check failed:\n" + "\n".join(errors))
+    print(f"Verified Android 4.4 mksh shell compatibility across {len(scripts)} script(s)")
 
 
 def verify_module(path):

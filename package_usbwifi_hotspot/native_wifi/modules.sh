@@ -1,4 +1,4 @@
-# Sourced by the shared kernel build after the Realtek hot-unplug patches.
+# Sourced by build_both_ko.sh after the Realtek hot-unplug patches.
 kernel=/opt/src/linux-3.18.24
 rtl=/opt/src/rtl88x2bu
 shim=/opt/src/shim
