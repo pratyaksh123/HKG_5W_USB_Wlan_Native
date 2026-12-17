@@ -4,6 +4,8 @@
 
 ---
 
+> **미국형 Gen5W (순정 Wi-Fi 미탑재) + Archer T3U** — 무선 CarPlay용 실험적 [Android 기본 Wi-Fi 모드 (wlan0)](package_usbwifi_hotspot/native_wifi/README.md)는 별도 설치 패키지입니다. 기존 핫스팟 패키지와 동시에 사용할 수 없습니다.
+
 ## 주요 기능
 
 - **듀얼 동작 모드 (AP 핫스팟 / STA 클라이언트)**

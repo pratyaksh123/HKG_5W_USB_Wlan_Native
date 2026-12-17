@@ -1,0 +1,4 @@
+FROM ubuntu:22.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    gcc-arm-linux-gnueabi libc6-dev-armel-cross qemu-user mksh \
+    && rm -rf /var/lib/apt/lists/*

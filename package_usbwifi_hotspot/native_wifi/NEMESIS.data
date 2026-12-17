@@ -1,0 +1,24 @@
+[nemesis]
+version=1.2
+id=usbwifi.native
+name=HKG Archer T3U native Wi-Fi
+type=application
+package-version=1.1.0
+short-desc="Native wlan0 for Gen5W without factory Wi-Fi (experimental, US T3U)."
+os=any
+models=any
+depends=usb-handler@>=1.17,wireless.projection@>=2.0.8,!usbwifi.hotspot
+preinstall=wifi.sh
+preuninstall=remove.sh
+
+[service.0]
+name=t3u
+kind=sh
+path=service.sh
+uid=root
+mode=restart
+
+[app.0]
+kind=sh
+path=status.sh
+uid=root

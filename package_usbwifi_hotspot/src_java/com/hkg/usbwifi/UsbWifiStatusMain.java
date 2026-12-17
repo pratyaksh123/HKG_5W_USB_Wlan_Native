@@ -66,10 +66,10 @@ public class UsbWifiStatusMain {
     public static final String GITHUB_RAW_HOST = "raw.githubusercontent.com";
     public static final String GITHUB_OTA_BASE_PATH = "/GRT47/HKG_5W_USB_Wlan/main/ota";
     public static final String DEFAULT_RELEASE_NOTES = ""
-            + "• 순정 Wi-Fi 미탑재 헤드유닛(일본 등)용 정적 wpa_supplicant/hostapd 자동 폴백 및 OTA 자동 설치\n"
-            + "• 시스템 바이너리 부재 시 '연결 중' 무한 대기 대신 모듈 미설치 안내 및 백오프 적용\n"
-            + "• 데몬 중복 실행 레이스 방지(원자적 락) 및 sysfs authorized 경고 억제\n"
-            + "• 순정 Wi-Fi 탑재 차량은 기존과 동일하게 /system/bin 순정 바이너리 우선 사용";
+            + "• Units without built-in Wi-Fi can now install wpa_supplicant and hostapd automatically over the air.\n"
+            + "• If a component is missing, the dashboard explains how to install it and waits longer between retries.\n"
+            + "• Only one background service can run at a time. Redundant USB authorization warnings are hidden.\n"
+            + "• Units with built-in Wi-Fi still use the system tools in /system/bin first.";
     private static final Charset UTF8 = Charset.forName("UTF-8");
 
     private static final String TMP_DIR_PATH = "/data/local/tmp/usbwifi_hotspot";
@@ -104,7 +104,7 @@ public class UsbWifiStatusMain {
             return "RTL88x2BU";
         }
         // 3. Realtek Virtual CD-ROM Auto-Install mode (auto-switching to Wi-Fi mode)
-        if ("0bda:1a2b".equals(vp)) return "Realtek CD-ROM 자동전환 중";
+        if ("0bda:1a2b".equals(vp)) return "Realtek CD-ROM switching to Wi-Fi";
         // 4. Custom configured VID:PID in hotspot.conf
         if (confVid != null && confPid != null
                 && v.equals(confVid.trim().toLowerCase(Locale.US))
@@ -278,7 +278,7 @@ public class UsbWifiStatusMain {
                         activeDongleIs8851bu = true;
                     }
                     String label = prod.isEmpty() ? (chipModel + " (" + v + ":" + p + ")") : (prod + " [" + chipModel + ", " + v + ":" + p + "]");
-                    snap.usbDongleDesc = label + " [포트: " + busName + (speed.isEmpty() ? "" : ", " + speed + "Mbps") + "]";
+                    snap.usbDongleDesc = label + " [Port: " + busName + (speed.isEmpty() ? "" : ", " + speed + "Mbps") + "]";
                 } else {
                     String oLabel = prod.isEmpty() ? (v + ":" + p) : (prod + "(" + v + ":" + p + ")");
                     if (!otherList.contains(oLabel)) {
@@ -350,7 +350,7 @@ public class UsbWifiStatusMain {
             snap.driverMemInfo = mem88x2;
         }
         if (loaded88x2 && loaded8851) {
-            snap.driverModuleFile = snap.driverModuleFile + " (+듀얼모듈)";
+            snap.driverModuleFile = snap.driverModuleFile + " (dual drivers)";
         }
         if (!snap.hasBuiltinBcmdhd) {
             if (new File("/system/wifi/bcmdhd.ko").isFile()
@@ -459,7 +459,7 @@ public class UsbWifiStatusMain {
                     if (!subnetPrefix.isEmpty() && !ip.startsWith(subnetPrefix)) {
                         continue;
                     }
-                    String host = "*".equals(parts[3]) ? "기기" : parts[3];
+                    String host = "*".equals(parts[3]) ? "Device" : parts[3];
                     clientMap.put(ip, ip + " (" + host + " / " + mac + ")");
                 }
             }
@@ -497,7 +497,7 @@ public class UsbWifiStatusMain {
                         }
                     }
                     if (!already) {
-                        clientMap.put(mac, mac + " (Wi-Fi 연결됨)");
+                        clientMap.put(mac, mac + " (Wi-Fi connected)");
                     }
                 }
             }
@@ -695,7 +695,7 @@ public class UsbWifiStatusMain {
         // 8. Recent logs from daemon.log & hostapd.log / wpa_supplicant.log
         List<String> dLogs = readTailLines(new File(tmpDir, "daemon.log"), 4);
         for (String dl : dLogs) {
-            snap.recentLogs.add("[데몬] " + compactLogLine(dl));
+            snap.recentLogs.add("[Service] " + compactLogLine(dl));
         }
         if ("sta".equals(snap.wifiMode)) {
             List<String> wLogs = readTailLines(new File(tmpDir, "wpa_supplicant.log"), 3);
@@ -709,7 +709,7 @@ public class UsbWifiStatusMain {
             }
         }
         if (snap.recentLogs.isEmpty()) {
-            snap.recentLogs.add("(아직 기록된 로그가 없습니다)");
+            snap.recentLogs.add("No log entries yet.");
         }
 
         return snap;
@@ -1013,7 +1013,7 @@ public class UsbWifiStatusMain {
         private static volatile boolean otaCheckingOrUpdating = false;
         private static volatile boolean otaUpdateAvailable = false;
         private static volatile String otaRemoteVersion = UI_VERSION;
-        private static volatile String otaStatusSummary = "자동 확인 대기 중";
+        private static volatile String otaStatusSummary = "Waiting for automatic check";
         private static volatile long lastManualOtaTapMs = 0L;
 
         // Footer Views
@@ -1058,7 +1058,7 @@ public class UsbWifiStatusMain {
         private static volatile boolean isExpertView = false;
         private static volatile boolean isPwMasked = false;
         private static volatile long shownAtMs = 0L;
-        private static volatile String actionBannerMsg = "💡 상단 좌측 스위치로 [📡 핫스팟 모드]와 [📶 와이파이 수신 모드]를 언제든 전환할 수 있습니다.";
+        private static volatile String actionBannerMsg = "💡 Use the tabs at the top left to switch between Hotspot and Wi-Fi Client.";
         private static volatile long lastCpuTotalTicks = 0L;
         private static volatile long lastCpuIdleTicks = 0L;
         private static volatile int lastCpuLoadPct = 0;
@@ -1213,7 +1213,7 @@ public class UsbWifiStatusMain {
             }
             isUpdateModalOpen = false;
             pendingUpdatePopup = false;
-            actionBannerMsg = "🗺️ 헤드유닛 [MAP] 버튼 3초 롱프레스 감지 — 대시보드가 실행되었습니다. (" + detail + ")";
+            actionBannerMsg = "🗺️ Dashboard opened after holding MAP for 3 seconds. (" + detail + ")";
             show();
         }
 
@@ -1371,14 +1371,14 @@ public class UsbWifiStatusMain {
             setOrient.invoke(headerRow, 0); // HORIZONTAL
             llSetGrav.invoke(headerRow, 16); // CENTER_VERTICAL
 
-            // Mode Switcher Pill Box ([핫스팟 모드 (AP)] <-> [와이파이 수신 (Client)])
+            // Switch between Hotspot (AP) and Wi-Fi Client (STA).
             Object modeSwitchBox = llCtor.newInstance(sysContext);
             setOrient.invoke(modeSwitchBox, 0);
             setPad.invoke(modeSwitchBox, 4, 4, 4, 4);
             setRoundedBg(modeSwitchBox, 0xFF020617, 0xFF334155, 1, 12f);
 
             tabModeApBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(tabModeApBtn, "📡 핫스팟 모드 (AP)", 13.5f, 0xFFFFFFFF, true);
+            setTextViewStyle(tabModeApBtn, "📡 Hotspot (AP)", 13.5f, 0xFFFFFFFF, true);
             tvSetGravity.invoke(tabModeApBtn, 17);
             setPad.invoke(tabModeApBtn, 16, 8, 16, 8);
             setRoundedBg(tabModeApBtn, 0xFF0284C7, 0xFF38BDF8, 1, 9f);
@@ -1391,7 +1391,7 @@ public class UsbWifiStatusMain {
             addView.invoke(modeSwitchBox, tabModeApBtn, llLpCtor2.newInstance(WRAP_CONTENT, WRAP_CONTENT));
 
             tabModeStaBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(tabModeStaBtn, "📶 와이파이 수신 (Client)", 13.5f, 0xFF94A3B8, true);
+            setTextViewStyle(tabModeStaBtn, "📶 Wi-Fi Client", 13.5f, 0xFF94A3B8, true);
             tvSetGravity.invoke(tabModeStaBtn, 17);
             setPad.invoke(tabModeStaBtn, 16, 8, 16, 8);
             setRoundedBg(tabModeStaBtn, 0x00000000, 0x00000000, 0, 9f);
@@ -1408,7 +1408,7 @@ public class UsbWifiStatusMain {
 
             // Status Pill Badge (no LTE/hotspot sharing sub-phrase per user request)
             statusPillTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(statusPillTv, "● 핫스팟 신호 송출 중", 13.5f, 0xFF6EE7B7, true);
+            setTextViewStyle(statusPillTv, "● Hotspot active", 13.5f, 0xFF6EE7B7, true);
             tvSetGravity.invoke(statusPillTv, 17);
             setPad.invoke(statusPillTv, 16, 7, 16, 7);
             setRoundedBg(statusPillTv, 0x3310B981, 0x6634D399, 1, 20f);
@@ -1420,9 +1420,9 @@ public class UsbWifiStatusMain {
             Object hdrSpacer = viewCls.getConstructor(ctxCls).newInstance(sysContext);
             addView.invoke(headerRow, hdrSpacer, llLpCtor3.newInstance(0, 1, 1.0f));
 
-            // Header Action Buttons: [☁️ 업데이트] [🔄 재시작] [💾 로그 저장] [🔧 상세 정보] [✖ 닫기]
+            // Header actions: Update, Restart, Save logs, Details and Close.
             otaUpdateBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(otaUpdateBtn, "☁️ 업데이트", 13.5f, 0xFFFFFFFF, true);
+            setTextViewStyle(otaUpdateBtn, "☁️ Update", 13.5f, 0xFFFFFFFF, true);
             tvSetGravity.invoke(otaUpdateBtn, 17);
             setPad.invoke(otaUpdateBtn, 16, 9, 16, 9);
             setRoundedBg(otaUpdateBtn, 0xFF4F46E5, 0xFF818CF8, 1, 11f);
@@ -1437,7 +1437,7 @@ public class UsbWifiStatusMain {
             addView.invoke(headerRow, otaUpdateBtn, otaBtnLp);
 
             Object restartBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(restartBtn, "🔄 재시작", 13.5f, 0xFFFFFFFF, true);
+            setTextViewStyle(restartBtn, "🔄 Restart", 13.5f, 0xFFFFFFFF, true);
             tvSetGravity.invoke(restartBtn, 17);
             setPad.invoke(restartBtn, 16, 9, 16, 9);
             setRoundedBg(restartBtn, 0xFF0284C7, 0xFF38BDF8, 1, 11f);
@@ -1452,7 +1452,7 @@ public class UsbWifiStatusMain {
             addView.invoke(headerRow, restartBtn, rBtnLp);
 
             Object dumpBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(dumpBtn, "💾 로그 저장", 13.5f, 0xFFFFFFFF, true);
+            setTextViewStyle(dumpBtn, "💾 Save logs", 13.5f, 0xFFFFFFFF, true);
             tvSetGravity.invoke(dumpBtn, 17);
             setPad.invoke(dumpBtn, 16, 9, 16, 9);
             setRoundedBg(dumpBtn, 0xFF059669, 0xFF34D399, 1, 11f);
@@ -1467,7 +1467,7 @@ public class UsbWifiStatusMain {
             addView.invoke(headerRow, dumpBtn, dBtnLp);
 
             expertToggleBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(expertToggleBtn, "🔧 상세 정보", 13.5f, 0xFFE2E8F0, true);
+            setTextViewStyle(expertToggleBtn, "🔧 Details", 13.5f, 0xFFE2E8F0, true);
             tvSetGravity.invoke(expertToggleBtn, 17);
             setPad.invoke(expertToggleBtn, 16, 9, 16, 9);
             setRoundedBg(expertToggleBtn, 0xFF1E293B, 0xFF475569, 1, 11f);
@@ -1483,7 +1483,7 @@ public class UsbWifiStatusMain {
             addView.invoke(headerRow, expertToggleBtn, eBtnLp);
 
             Object closeBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(closeBtn, "✖ 닫기", 14.0f, 0xFFFFFFFF, true);
+            setTextViewStyle(closeBtn, "✖ Close", 14.0f, 0xFFFFFFFF, true);
             tvSetGravity.invoke(closeBtn, 17);
             setPad.invoke(closeBtn, 20, 9, 20, 9);
             setRoundedBg(closeBtn, 0xFFE11D48, 0xFFFDA4AF, 1, 11f);
@@ -1519,10 +1519,10 @@ public class UsbWifiStatusMain {
             setOrient.invoke(apCol1Hdr, 0);
             llSetGrav.invoke(apCol1Hdr, 16);
             Object apCol1Title = tvCtor.newInstance(sysContext);
-            setTextViewStyle(apCol1Title, "1. 핫스팟 이름 (SSID)", 13.0f, 0xFF38BDF8, true);
+            setTextViewStyle(apCol1Title, "1. Hotspot name (SSID)", 13.0f, 0xFF38BDF8, true);
             addView.invoke(apCol1Hdr, apCol1Title, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
             Object editSsidBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(editSsidBtn, "✏️ 이름 변경", 12.5f, 0xFFFFFFFF, true);
+            setTextViewStyle(editSsidBtn, "✏️ Rename", 12.5f, 0xFFFFFFFF, true);
             setPad.invoke(editSsidBtn, 12, 6, 12, 6);
             setRoundedBg(editSsidBtn, 0xFF0284C7, 0xFF38BDF8, 1, 8f);
             attachClickListener(editSsidBtn, new Runnable() {
@@ -1548,7 +1548,7 @@ public class UsbWifiStatusMain {
             setTextViewStyle(apSsidTv, "HKG_USB_Hotspot", 20.0f, 0xFFFFFFFF, true);
             addView.invoke(ssidBox, apSsidTv, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
             apSsidHintTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(apSsidHintTv, "✔ 휴대폰 Wi-Fi 목록에서 이 이름을 선택하세요", 12.0f, 0xFF34D399, true);
+            setTextViewStyle(apSsidHintTv, "✔ Select this network on your phone.", 12.0f, 0xFF34D399, true);
             Object hintLp = llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT);
             setMargins(hintLp, 0, 6, 0, 0);
             addView.invoke(ssidBox, apSsidHintTv, hintLp);
@@ -1561,10 +1561,10 @@ public class UsbWifiStatusMain {
             Object bandHdrRow = llCtor.newInstance(sysContext);
             setOrient.invoke(bandHdrRow, 0);
             Object bandLbl = tvCtor.newInstance(sysContext);
-            setTextViewStyle(bandLbl, "송출 주파수 대역", 12.5f, 0xFFE2E8F0, true);
+            setTextViewStyle(bandLbl, "Wi-Fi band", 12.5f, 0xFFE2E8F0, true);
             addView.invoke(bandHdrRow, bandLbl, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
             apBandDescTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(apBandDescTv, "2.4GHz (넓은 범위)", 12.0f, 0xFF7DD3FC, true);
+            setTextViewStyle(apBandDescTv, "2.4 GHz (longer range)", 12.0f, 0xFF7DD3FC, true);
             addView.invoke(bandHdrRow, apBandDescTv, llLpCtor2.newInstance(WRAP_CONTENT, WRAP_CONTENT));
             addView.invoke(apCol1, bandHdrRow, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
 
@@ -1573,7 +1573,7 @@ public class UsbWifiStatusMain {
             setPad.invoke(bandSwitchRow, 4, 4, 4, 4);
             setRoundedBg(bandSwitchRow, 0xFF020617, 0xFF334155, 1, 11f);
             band24Btn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(band24Btn, "2.4GHz 일반", 13.0f, 0xFFFFFFFF, true);
+            setTextViewStyle(band24Btn, "2.4 GHz", 13.0f, 0xFFFFFFFF, true);
             tvSetGravity.invoke(band24Btn, 17);
             setPad.invoke(band24Btn, 8, 9, 8, 9);
             setRoundedBg(band24Btn, 0xFF0284C7, 0xFF38BDF8, 1, 8f);
@@ -1586,7 +1586,7 @@ public class UsbWifiStatusMain {
             addView.invoke(bandSwitchRow, band24Btn, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
 
             band5Btn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(band5Btn, "5GHz 고속", 13.0f, 0xFF94A3B8, true);
+            setTextViewStyle(band5Btn, "5 GHz", 13.0f, 0xFF94A3B8, true);
             tvSetGravity.invoke(band5Btn, 17);
             setPad.invoke(band5Btn, 8, 9, 8, 9);
             setRoundedBg(band5Btn, 0x00000000, 0x00000000, 0, 8f);
@@ -1615,11 +1615,11 @@ public class UsbWifiStatusMain {
             setOrient.invoke(apCol2Hdr, 0);
             llSetGrav.invoke(apCol2Hdr, 16);
             Object apCol2Title = tvCtor.newInstance(sysContext);
-            setTextViewStyle(apCol2Title, "2. 핫스팟 비밀번호", 13.0f, 0xFFFBBF24, true);
+            setTextViewStyle(apCol2Title, "2. Hotspot password", 13.0f, 0xFFFBBF24, true);
             addView.invoke(apCol2Hdr, apCol2Title, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
 
             pwMaskToggleBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(pwMaskToggleBtn, "숨김", 12.0f, 0xFFE2E8F0, true);
+            setTextViewStyle(pwMaskToggleBtn, "Hide", 12.0f, 0xFFE2E8F0, true);
             setPad.invoke(pwMaskToggleBtn, 10, 6, 10, 6);
             setRoundedBg(pwMaskToggleBtn, 0xFF0F172A, 0xFF475569, 1, 8f);
             attachClickListener(pwMaskToggleBtn, new Runnable() {
@@ -1634,7 +1634,7 @@ public class UsbWifiStatusMain {
             addView.invoke(apCol2Hdr, pwMaskToggleBtn, pwMaskLp);
 
             Object editPassBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(editPassBtn, "✏️ 비밀번호 변경", 12.5f, 0xFFFFFFFF, true);
+            setTextViewStyle(editPassBtn, "✏️ Edit", 12.5f, 0xFFFFFFFF, true);
             setPad.invoke(editPassBtn, 12, 6, 12, 6);
             setRoundedBg(editPassBtn, 0xFFD97706, 0xFFFBBF24, 1, 8f);
             attachClickListener(editPassBtn, new Runnable() {
@@ -1660,7 +1660,7 @@ public class UsbWifiStatusMain {
             setTextViewStyle(apPassTv, "12345678", 20.0f, 0xFFFCD34D, true);
             addView.invoke(passBox, apPassTv, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
             Object passSubTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(passSubTv, "🔒 WPA2 보안 (8자리 이상)", 12.0f, 0xFF94A3B8, false);
+            setTextViewStyle(passSubTv, "🔒 WPA2 (8–63 characters)", 12.0f, 0xFF94A3B8, false);
             Object passSubLp = llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT);
             setMargins(passSubLp, 0, 6, 0, 0);
             addView.invoke(passBox, passSubTv, passSubLp);
@@ -1673,15 +1673,15 @@ public class UsbWifiStatusMain {
             Object easyHdrRow = llCtor.newInstance(sysContext);
             setOrient.invoke(easyHdrRow, 0);
             Object easyLbl = tvCtor.newInstance(sysContext);
-            setTextViewStyle(easyLbl, "간편 설정", 12.5f, 0xFFE2E8F0, true);
+            setTextViewStyle(easyLbl, "Quick setup", 12.5f, 0xFFE2E8F0, true);
             addView.invoke(easyHdrRow, easyLbl, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
             Object easySub = tvCtor.newInstance(sysContext);
-            setTextViewStyle(easySub, "차량용 화면 키보드 내장", 12.0f, 0xFF94A3B8, false);
+            setTextViewStyle(easySub, "On-screen keyboard", 12.0f, 0xFF94A3B8, false);
             addView.invoke(easyHdrRow, easySub, llLpCtor2.newInstance(WRAP_CONTENT, WRAP_CONTENT));
             addView.invoke(apCol2, easyHdrRow, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
 
             Object editBothBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(editBothBtn, "✏️ 핫스팟 이름 · 비밀번호 한번에 수정하기", 13.0f, 0xFFFFFFFF, true);
+            setTextViewStyle(editBothBtn, "✏️ Edit name and password", 13.0f, 0xFFFFFFFF, true);
             tvSetGravity.invoke(editBothBtn, 17);
             setPad.invoke(editBothBtn, 12, 11, 12, 11);
             setRoundedBg(editBothBtn, 0xFF4F46E5, 0xFF818CF8, 1, 11f);
@@ -1709,17 +1709,17 @@ public class UsbWifiStatusMain {
             setOrient.invoke(apCol3Hdr, 0);
             llSetGrav.invoke(apCol3Hdr, 16);
             Object apCol3Title = tvCtor.newInstance(sysContext);
-            setTextViewStyle(apCol3Title, "3. 내 차에 연결된 기기", 13.0f, 0xFF34D399, true);
+            setTextViewStyle(apCol3Title, "3. Connected devices", 13.0f, 0xFF34D399, true);
             addView.invoke(apCol3Hdr, apCol3Title, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
             apClientCountBadgeTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(apClientCountBadgeTv, "0대 연결됨", 12.0f, 0xFF6EE7B7, true);
+            setTextViewStyle(apClientCountBadgeTv, "0 connected", 12.0f, 0xFF6EE7B7, true);
             setPad.invoke(apClientCountBadgeTv, 10, 4, 10, 4);
             setRoundedBg(apClientCountBadgeTv, 0x3310B981, 0x6634D399, 1, 12f);
             addView.invoke(apCol3Hdr, apClientCountBadgeTv, llLpCtor2.newInstance(WRAP_CONTENT, WRAP_CONTENT));
             addView.invoke(apCol3, apCol3Hdr, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
 
             apClientListTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(apClientListTv, "현재 연결된 기기가 없습니다.", 13.5f, 0xFFE2E8F0, false);
+            setTextViewStyle(apClientListTv, "No devices connected.", 13.5f, 0xFFE2E8F0, false);
             setPad.invoke(apClientListTv, 12, 10, 12, 10);
             setRoundedBg(apClientListTv, 0xFF0F172A, 0xFF334155, 1, 12f);
             Object clLp = llLpCtor3.newInstance(MATCH_PARENT, 0, 1.0f);
@@ -1729,7 +1729,7 @@ public class UsbWifiStatusMain {
             Object apTrafRow = llCtor.newInstance(sysContext);
             setOrient.invoke(apTrafRow, 0);
             Object apTrafLbl = tvCtor.newInstance(sysContext);
-            setTextViewStyle(apTrafLbl, "공유 데이터량", 12.5f, 0xFF94A3B8, true);
+            setTextViewStyle(apTrafLbl, "Data shared", 12.5f, 0xFF94A3B8, true);
             addView.invoke(apTrafRow, apTrafLbl, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
             apTrafficTv = tvCtor.newInstance(sysContext);
             setTextViewStyle(apTrafficTv, "⬇ 0 B  /  ⬆ 0 B", 12.5f, 0xFF7DD3FC, true);
@@ -1759,10 +1759,10 @@ public class UsbWifiStatusMain {
             setOrient.invoke(staCol1Hdr, 0);
             llSetGrav.invoke(staCol1Hdr, 16);
             Object staCol1Title = tvCtor.newInstance(sysContext);
-            setTextViewStyle(staCol1Title, "1. 현재 연결된 와이파이", 13.0f, 0xFF38BDF8, true);
+            setTextViewStyle(staCol1Title, "1. Current Wi-Fi", 13.0f, 0xFF38BDF8, true);
             addView.invoke(staCol1Hdr, staCol1Title, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
             staConnBadgeTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(staConnBadgeTv, "⚪ 대기 중", 12.0f, 0xFFFCD34D, true);
+            setTextViewStyle(staConnBadgeTv, "⚪ Idle", 12.0f, 0xFFFCD34D, true);
             setPad.invoke(staConnBadgeTv, 10, 4, 10, 4);
             setRoundedBg(staConnBadgeTv, 0x33F59E0B, 0x66FBBF24, 1, 12f);
             addView.invoke(staCol1Hdr, staConnBadgeTv, llLpCtor2.newInstance(WRAP_CONTENT, WRAP_CONTENT));
@@ -1773,10 +1773,10 @@ public class UsbWifiStatusMain {
             setPad.invoke(staConnCard, 14, 12, 14, 12);
             setRoundedBg(staConnCard, 0xFF0F172A, 0xFF10B981, 1, 12f);
             staConnectedSsidTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(staConnectedSsidTv, "연결된 Wi-Fi 없음", 18.0f, 0xFFFFFFFF, true);
+            setTextViewStyle(staConnectedSsidTv, "No Wi-Fi connection", 18.0f, 0xFFFFFFFF, true);
             addView.invoke(staConnCard, staConnectedSsidTv, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
             staConnectedDetailTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(staConnectedDetailTv, "• 우측 목록에서 Wi-Fi를 터치해 연결하세요", 12.5f, 0xFFCBD5E1, false);
+            setTextViewStyle(staConnectedDetailTv, "• Tap a network on the right to connect.", 12.5f, 0xFFCBD5E1, false);
             Object scdLp = llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT);
             setMargins(scdLp, 0, 8, 0, 0);
             addView.invoke(staConnCard, staConnectedDetailTv, scdLp);
@@ -1787,7 +1787,7 @@ public class UsbWifiStatusMain {
             Object staActRow = llCtor.newInstance(sysContext);
             setOrient.invoke(staActRow, 0);
             Object staManualBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(staManualBtn, "➕ 직접 SSID 입력", 12.5f, 0xFF7DD3FC, true);
+            setTextViewStyle(staManualBtn, "➕ Enter SSID", 12.5f, 0xFF7DD3FC, true);
             tvSetGravity.invoke(staManualBtn, 17);
             setPad.invoke(staManualBtn, 8, 10, 8, 10);
             setRoundedBg(staManualBtn, 0xFF0F172A, 0xFF475569, 1, 10f);
@@ -1802,7 +1802,7 @@ public class UsbWifiStatusMain {
             addView.invoke(staActRow, staManualBtn, smBtnLp);
 
             Object staDiscBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(staDiscBtn, "🔌 연결 해제", 12.5f, 0xFFFECDD3, true);
+            setTextViewStyle(staDiscBtn, "🔌 Disconnect", 12.5f, 0xFFFECDD3, true);
             tvSetGravity.invoke(staDiscBtn, 17);
             setPad.invoke(staDiscBtn, 8, 10, 8, 10);
             setRoundedBg(staDiscBtn, 0x44E11D48, 0x88F43F5E, 1, 10f);
@@ -1831,10 +1831,10 @@ public class UsbWifiStatusMain {
             setOrient.invoke(staCol2Hdr, 0);
             llSetGrav.invoke(staCol2Hdr, 16);
             Object staCol2Title = tvCtor.newInstance(sysContext);
-            setTextViewStyle(staCol2Title, "2. 주변 Wi-Fi 네트워크 선택 (터치하여 연결)", 13.0f, 0xFFFBBF24, true);
+            setTextViewStyle(staCol2Title, "2. Nearby Wi-Fi networks", 13.0f, 0xFFFBBF24, true);
             addView.invoke(staCol2Hdr, staCol2Title, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
             Object rescanBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(rescanBtn, "🔄 다시 검색", 12.0f, 0xFFFFFFFF, true);
+            setTextViewStyle(rescanBtn, "🔄 Rescan", 12.0f, 0xFFFFFFFF, true);
             setPad.invoke(rescanBtn, 12, 6, 12, 6);
             setRoundedBg(rescanBtn, 0xFFD97706, 0xFFFBBF24, 1, 8f);
             attachClickListener(rescanBtn, new Runnable() {
@@ -1868,10 +1868,10 @@ public class UsbWifiStatusMain {
                 Object sRowTextCol = llCtor.newInstance(sysContext);
                 setOrient.invoke(sRowTextCol, 1);
                 Object sTitleTv = tvCtor.newInstance(sysContext);
-                setTextViewStyle(sTitleTv, "📶 검색 중...", 13.5f, 0xFFFFFFFF, true);
+                setTextViewStyle(sTitleTv, "📶 Scanning...", 13.5f, 0xFFFFFFFF, true);
                 addView.invoke(sRowTextCol, sTitleTv, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
                 Object sSubTv = tvCtor.newInstance(sysContext);
-                setTextViewStyle(sSubTv, "터치하여 연결 설정", 11.5f, 0xFF94A3B8, false);
+                setTextViewStyle(sSubTv, "Tap to connect", 11.5f, 0xFF94A3B8, false);
                 addView.invoke(sRowTextCol, sSubTv, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
                 addView.invoke(sRow, sRowTextCol, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
 
@@ -1893,7 +1893,7 @@ public class UsbWifiStatusMain {
             setOrient.invoke(staPageRow, 0);
             llSetGrav.invoke(staPageRow, 16);
             staScanPrevBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(staScanPrevBtn, "◀ 이전", 11.5f, 0xFFCBD5E1, true);
+            setTextViewStyle(staScanPrevBtn, "◀ Prev", 11.5f, 0xFFCBD5E1, true);
             tvSetGravity.invoke(staScanPrevBtn, 17);
             setPad.invoke(staScanPrevBtn, 12, 4, 12, 4);
             setRoundedBg(staScanPrevBtn, 0xFF0F172A, 0xFF334155, 1, 8f);
@@ -1910,12 +1910,12 @@ public class UsbWifiStatusMain {
             addView.invoke(staPageRow, staScanPrevBtn, llLpCtor2.newInstance(WRAP_CONTENT, WRAP_CONTENT));
 
             staScanPageTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(staScanPageTv, "1 / 1 (0개)", 11.5f, 0xFF94A3B8, false);
+            setTextViewStyle(staScanPageTv, "1 / 1 (0)", 11.5f, 0xFF94A3B8, false);
             tvSetGravity.invoke(staScanPageTv, 17);
             addView.invoke(staPageRow, staScanPageTv, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
 
             staScanNextBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(staScanNextBtn, "다음 ▶", 11.5f, 0xFFCBD5E1, true);
+            setTextViewStyle(staScanNextBtn, "Next ▶", 11.5f, 0xFFCBD5E1, true);
             tvSetGravity.invoke(staScanNextBtn, 17);
             setPad.invoke(staScanNextBtn, 12, 4, 12, 4);
             setRoundedBg(staScanNextBtn, 0xFF0F172A, 0xFF334155, 1, 8f);
@@ -1950,10 +1950,10 @@ public class UsbWifiStatusMain {
             Object staCol3Hdr = llCtor.newInstance(sysContext);
             setOrient.invoke(staCol3Hdr, 0);
             Object staCol3Title = tvCtor.newInstance(sysContext);
-            setTextViewStyle(staCol3Title, "3. 저장된 Wi-Fi", 13.0f, 0xFF34D399, true);
+            setTextViewStyle(staCol3Title, "3. Saved networks", 13.0f, 0xFF34D399, true);
             addView.invoke(staCol3Hdr, staCol3Title, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
             Object staAutoLbl = tvCtor.newInstance(sysContext);
-            setTextViewStyle(staAutoLbl, "터치 연결", 12.0f, 0xFF94A3B8, false);
+            setTextViewStyle(staAutoLbl, "Tap to connect", 12.0f, 0xFF94A3B8, false);
             addView.invoke(staCol3Hdr, staAutoLbl, llLpCtor2.newInstance(WRAP_CONTENT, WRAP_CONTENT));
             addView.invoke(staCol3, staCol3Hdr, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
 
@@ -1968,7 +1968,7 @@ public class UsbWifiStatusMain {
                 setRoundedBg(svRow, 0xFF0F172A, 0xFF334155, 1, 10f);
 
                 Object svTitleTv = tvCtor.newInstance(sysContext);
-                setTextViewStyle(svTitleTv, "저장된 Wi-Fi 없음", 12.5f, 0xFFE2E8F0, false);
+                setTextViewStyle(svTitleTv, "No saved networks", 12.5f, 0xFFE2E8F0, false);
                 attachClickListener(svTitleTv, new Runnable() {
                     @Override
                     public void run() {
@@ -2009,7 +2009,7 @@ public class UsbWifiStatusMain {
             addView.invoke(staCol3, staSavedBox, ssbLp);
 
             staTrafficTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(staTrafficTv, "⬇ 수신 데이터 : 0 B\n⬆ 송신 데이터 : 0 B", 12.5f, 0xFF7DD3FC, true);
+            setTextViewStyle(staTrafficTv, "⬇ Received: 0 B\n⬆ Sent: 0 B", 12.5f, 0xFF7DD3FC, true);
             addView.invoke(staCol3, staTrafficTv, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
 
             Object staCol3Lp = llLpCtor3.newInstance(0, MATCH_PARENT, 3.0f);
@@ -2031,7 +2031,7 @@ public class UsbWifiStatusMain {
             setRoundedBg(leftCard, 0xFF0F172A, 0xFF334155, 1, 14f);
 
             Object leftHdr = tvCtor.newInstance(sysContext);
-            setTextViewStyle(leftHdr, "[ 하드웨어 · 커널 드라이버 · 라우팅 상태 ]", 14.0f, 0xFF34D399, true);
+            setTextViewStyle(leftHdr, "[ Hardware, drivers and routing ]", 14.0f, 0xFF34D399, true);
             addView.invoke(leftCard, leftHdr, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
 
             leftColTextView = tvCtor.newInstance(sysContext);
@@ -2047,7 +2047,7 @@ public class UsbWifiStatusMain {
             addView.invoke(expLeftBot, headerSysInfoTextView, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
 
             Object changelogBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(changelogBtn, "📋 업데이트 내역", 12.0f, 0xFF7DD3FC, true);
+            setTextViewStyle(changelogBtn, "📋 What's new", 12.0f, 0xFF7DD3FC, true);
             setPad.invoke(changelogBtn, 10, 6, 10, 6);
             setRoundedBg(changelogBtn, 0xFF0F172A, 0xFF38BDF8, 1, 8f);
             attachClickListener(changelogBtn, new Runnable() {
@@ -2061,7 +2061,7 @@ public class UsbWifiStatusMain {
             addView.invoke(expLeftBot, changelogBtn, clBtnLp);
 
             autoUpdateToggleBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(autoUpdateToggleBtn, "☁️ 자동업데이트: 켜짐", 12.5f, 0xFFC7D2FE, true);
+            setTextViewStyle(autoUpdateToggleBtn, "☁️ Auto-update: On", 12.5f, 0xFFC7D2FE, true);
             setPad.invoke(autoUpdateToggleBtn, 12, 6, 12, 6);
             setRoundedBg(autoUpdateToggleBtn, 0xFF312E81, 0xFF6366F1, 1, 8f);
             attachClickListener(autoUpdateToggleBtn, new Runnable() {
@@ -2075,7 +2075,7 @@ public class UsbWifiStatusMain {
             addView.invoke(expLeftBot, autoUpdateToggleBtn, auBtnLp);
 
             subnetCycleBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(subnetCycleBtn, "🌐 AP 서브넷: AUTO", 12.5f, 0xFF93C5FD, true);
+            setTextViewStyle(subnetCycleBtn, "🌐 AP subnet: AUTO", 12.5f, 0xFF93C5FD, true);
             setPad.invoke(subnetCycleBtn, 12, 6, 12, 6);
             setRoundedBg(subnetCycleBtn, 0xFF1E3A8A, 0xFF3B82F6, 1, 8f);
             attachClickListener(subnetCycleBtn, new Runnable() {
@@ -2097,7 +2097,7 @@ public class UsbWifiStatusMain {
             setRoundedBg(rightCard, 0xFF0F172A, 0xFF334155, 1, 14f);
 
             Object rightHdr = tvCtor.newInstance(sysContext);
-            setTextViewStyle(rightHdr, "[ 실시간 데몬 로그 (/data/local/tmp/usbwifi_hotspot) ]", 14.0f, 0xFFFBBF24, true);
+            setTextViewStyle(rightHdr, "[ Live service log (/data/local/tmp/usbwifi_hotspot) ]", 14.0f, 0xFFFBBF24, true);
             addView.invoke(rightCard, rightHdr, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
 
             rightColTextView = tvCtor.newInstance(sysContext);
@@ -2126,7 +2126,7 @@ public class UsbWifiStatusMain {
             addView.invoke(footerRow, footerStatusTextView, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
 
             footerTimerTextView = tvCtor.newInstance(sysContext);
-            setTextViewStyle(footerTimerTextView, "자동 닫힘: 90초 후  |  v" + UI_VERSION, 12.5f, 0xFF94A3B8, true);
+            setTextViewStyle(footerTimerTextView, "Closes in 90 s  |  v" + UI_VERSION, 12.5f, 0xFF94A3B8, true);
             attachClickListener(footerTimerTextView, new Runnable() {
                 @Override
                 public void run() {
@@ -2151,15 +2151,15 @@ public class UsbWifiStatusMain {
             llSetGrav.invoke(mHdr, 16);
 
             modalTitleTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(modalTitleTv, "✏️ 내 차량 핫스팟 이름(SSID) · 비밀번호 변경", 16.0f, 0xFFFFFFFF, true);
+            setTextViewStyle(modalTitleTv, "✏️ Edit hotspot name and password", 16.0f, 0xFFFFFFFF, true);
             addView.invoke(mHdr, modalTitleTv, llLpCtor2.newInstance(WRAP_CONTENT, WRAP_CONTENT));
 
             modalValidationTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(modalValidationTv, "  ✔ 우측 키보드로 입력 후 [저장 및 적용]을 누르세요", 13.0f, 0xFF34D399, true);
+            setTextViewStyle(modalValidationTv, "  ✔ Use the keyboard, then tap Save & apply.", 13.0f, 0xFF34D399, true);
             addView.invoke(mHdr, modalValidationTv, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
 
             Object mResetBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(mResetBtn, "↺ 초기값 복원", 13.0f, 0xFFE2E8F0, true);
+            setTextViewStyle(mResetBtn, "↺ Reset", 13.0f, 0xFFE2E8F0, true);
             setPad.invoke(mResetBtn, 14, 8, 14, 8);
             setRoundedBg(mResetBtn, 0xFF1E293B, 0xFF475569, 1, 10f);
             attachClickListener(mResetBtn, new Runnable() {
@@ -2175,7 +2175,7 @@ public class UsbWifiStatusMain {
             addView.invoke(mHdr, mResetBtn, mrLp);
 
             Object mCancelBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(mCancelBtn, "✖ 취소", 13.5f, 0xFFFFFFFF, true);
+            setTextViewStyle(mCancelBtn, "✖ Cancel", 13.5f, 0xFFFFFFFF, true);
             setPad.invoke(mCancelBtn, 18, 8, 18, 8);
             setRoundedBg(mCancelBtn, 0xFF334155, 0xFF64748B, 1, 10f);
             attachClickListener(mCancelBtn, new Runnable() {
@@ -2190,7 +2190,7 @@ public class UsbWifiStatusMain {
             addView.invoke(mHdr, mCancelBtn, mcLp);
 
             modalSaveBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(modalSaveBtn, "✔ 저장 및 적용", 13.5f, 0xFFFFFFFF, true);
+            setTextViewStyle(modalSaveBtn, "✔ Save & apply", 13.5f, 0xFFFFFFFF, true);
             setPad.invoke(modalSaveBtn, 22, 8, 22, 8);
             setRoundedBg(modalSaveBtn, 0xFF059669, 0xFF34D399, 1, 10f);
             attachClickListener(modalSaveBtn, new Runnable() {
@@ -2230,10 +2230,10 @@ public class UsbWifiStatusMain {
             Object mSsidHdr = llCtor.newInstance(sysContext);
             setOrient.invoke(mSsidHdr, 0);
             Object mSsidLbl = tvCtor.newInstance(sysContext);
-            setTextViewStyle(mSsidLbl, "1. 와이파이 이름 (SSID)", 12.5f, 0xFF38BDF8, true);
+            setTextViewStyle(mSsidLbl, "1. Wi-Fi name (SSID)", 12.5f, 0xFF38BDF8, true);
             addView.invoke(mSsidHdr, mSsidLbl, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
             modalSsidLenTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(modalSsidLenTv, "15 / 32자", 12.0f, 0xFFCBD5E1, true);
+            setTextViewStyle(modalSsidLenTv, "15 / 32", 12.0f, 0xFFCBD5E1, true);
             addView.invoke(mSsidHdr, modalSsidLenTv, llLpCtor2.newInstance(WRAP_CONTENT, WRAP_CONTENT));
             addView.invoke(modalSsidFieldBox, mSsidHdr, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
 
@@ -2244,7 +2244,7 @@ public class UsbWifiStatusMain {
             setTextViewStyle(modalSsidValueTv, "HKG_USB_Hotspot", 17.5f, 0xFFFFFFFF, true);
             addView.invoke(mSsidValRow, modalSsidValueTv, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
             Object clrSsidBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(clrSsidBtn, "지우기", 12.0f, 0xFFCBD5E1, true);
+            setTextViewStyle(clrSsidBtn, "Clear", 12.0f, 0xFFCBD5E1, true);
             setPad.invoke(clrSsidBtn, 10, 5, 10, 5);
             setRoundedBg(clrSsidBtn, 0xFF1E293B, 0xFF475569, 1, 8f);
             attachClickListener(clrSsidBtn, new Runnable() {
@@ -2276,10 +2276,10 @@ public class UsbWifiStatusMain {
             Object mPassHdr = llCtor.newInstance(sysContext);
             setOrient.invoke(mPassHdr, 0);
             Object mPassLbl = tvCtor.newInstance(sysContext);
-            setTextViewStyle(mPassLbl, "2. 비밀번호 (8자리 이상)", 12.5f, 0xFFFBBF24, true);
+            setTextViewStyle(mPassLbl, "2. Password", 12.5f, 0xFFFBBF24, true);
             addView.invoke(mPassHdr, mPassLbl, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
             modalPassLenTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(modalPassLenTv, "✔ 8자 가능", 12.0f, 0xFF34D399, true);
+            setTextViewStyle(modalPassLenTv, "✔ 8 characters", 12.0f, 0xFF34D399, true);
             addView.invoke(mPassHdr, modalPassLenTv, llLpCtor2.newInstance(WRAP_CONTENT, WRAP_CONTENT));
             addView.invoke(modalPassFieldBox, mPassHdr, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
 
@@ -2290,7 +2290,7 @@ public class UsbWifiStatusMain {
             setTextViewStyle(modalPassValueTv, "12345678", 17.5f, 0xFFFCD34D, true);
             addView.invoke(mPassValRow, modalPassValueTv, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
             Object clrPassBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(clrPassBtn, "지우기", 12.0f, 0xFFCBD5E1, true);
+            setTextViewStyle(clrPassBtn, "Clear", 12.0f, 0xFFCBD5E1, true);
             setPad.invoke(clrPassBtn, 10, 5, 10, 5);
             setRoundedBg(clrPassBtn, 0xFF1E293B, 0xFF475569, 1, 8f);
             attachClickListener(clrPassBtn, new Runnable() {
@@ -2317,7 +2317,7 @@ public class UsbWifiStatusMain {
             setPad.invoke(presetBox, 12, 10, 12, 10);
             setRoundedBg(presetBox, 0xFF0F172A, 0xFF1E293B, 1, 12f);
             Object presetLbl = tvCtor.newInstance(sysContext);
-            setTextViewStyle(presetLbl, "빠른 이름 원터치 선택:", 12.0f, 0xFF94A3B8, true);
+            setTextViewStyle(presetLbl, "Suggested names", 12.0f, 0xFF94A3B8, true);
             addView.invoke(presetBox, presetLbl, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
 
             final String[][] presets = new String[][]{
@@ -2377,7 +2377,7 @@ public class UsbWifiStatusMain {
                     if ("SHIFT".equals(token)) {
                         weight = 1.35f;
                         kbShiftBtn = kBtn;
-                        setTextViewStyle(kBtn, "⬆ 대문자", 13.0f, 0xFFFFFFFF, true);
+                        setTextViewStyle(kBtn, "⬆ ABC", 13.0f, 0xFFFFFFFF, true);
                         setRoundedBg(kBtn, 0xFF0284C7, 0xFF38BDF8, 1, 12f);
                         attachClickListener(kBtn, new Runnable() {
                             @Override
@@ -2388,7 +2388,7 @@ public class UsbWifiStatusMain {
                         });
                     } else if ("BS".equals(token)) {
                         weight = 1.35f;
-                        setTextViewStyle(kBtn, "⌫ 지움", 13.0f, 0xFFFFFFFF, true);
+                        setTextViewStyle(kBtn, "⌫ Delete", 13.0f, 0xFFFFFFFF, true);
                         setRoundedBg(kBtn, 0xFFBE123C, 0xFFF43F5E, 1, 12f);
                         attachClickListener(kBtn, new Runnable() {
                             @Override
@@ -2444,13 +2444,13 @@ public class UsbWifiStatusMain {
             llSetGrav.invoke(uHdr, 16);
 
             Object uBadge = tvCtor.newInstance(sysContext);
-            setTextViewStyle(uBadge, "🎉 업데이트 완료", 13.0f, 0xFF6EE7B7, true);
+            setTextViewStyle(uBadge, "🎉 Update complete", 13.0f, 0xFF6EE7B7, true);
             setPad.invoke(uBadge, 14, 6, 14, 6);
             setRoundedBg(uBadge, 0x3310B981, 0x6634D399, 1, 18f);
             addView.invoke(uHdr, uBadge, llLpCtor2.newInstance(WRAP_CONTENT, WRAP_CONTENT));
 
             updateModalTitleTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(updateModalTitleTv, "v" + UI_VERSION + " 업데이트 안내", 19.0f, 0xFFFFFFFF, true);
+            setTextViewStyle(updateModalTitleTv, "v" + UI_VERSION + " release notes", 19.0f, 0xFFFFFFFF, true);
             Object utLp = llLpCtor2.newInstance(WRAP_CONTENT, WRAP_CONTENT);
             setMargins(utLp, 12, 0, 0, 0);
             addView.invoke(uHdr, updateModalTitleTv, utLp);
@@ -2458,14 +2458,14 @@ public class UsbWifiStatusMain {
             addView.invoke(uHdr, viewCls.getConstructor(ctxCls).newInstance(sysContext), llLpCtor3.newInstance(0, 1, 1.0f));
 
             updateModalTimerTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(updateModalTimerTv, "자동 닫힘: 30초 후", 13.0f, 0xFFFCD34D, true);
+            setTextViewStyle(updateModalTimerTv, "Closes in 30 s", 13.0f, 0xFFFCD34D, true);
             setPad.invoke(updateModalTimerTv, 12, 6, 12, 6);
             setRoundedBg(updateModalTimerTv, 0x33F59E0B, 0x66FBBF24, 1, 12f);
             addView.invoke(uHdr, updateModalTimerTv, llLpCtor2.newInstance(WRAP_CONTENT, WRAP_CONTENT));
             addView.invoke(updateNotesModalBox, uHdr, llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT));
 
             updateModalSubTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(updateModalSubTv, "최신 기능과 안정성 패치가 헤드유닛에 자동으로 반영되었습니다.", 13.0f, 0xFF94A3B8, false);
+            setTextViewStyle(updateModalSubTv, "The latest features and fixes are now installed.", 13.0f, 0xFF94A3B8, false);
             Object usLp = llLpCtor2.newInstance(MATCH_PARENT, WRAP_CONTENT);
             setMargins(usLp, 0, 6, 0, 10);
             addView.invoke(updateNotesModalBox, updateModalSubTv, usLp);
@@ -2499,11 +2499,11 @@ public class UsbWifiStatusMain {
             setOrient.invoke(uBot, 0);
             llSetGrav.invoke(uBot, 16);
             Object uHintTv = tvCtor.newInstance(sysContext);
-            setTextViewStyle(uHintTv, "💡 상세 정보 화면의 [📋 업데이트 내역] 또는 버전 표시를 터치하면 언제든 다시 볼 수 있습니다.", 12.5f, 0xFF94A3B8, false);
+            setTextViewStyle(uHintTv, "💡 Tap What's new under Details or tap the version number to see these notes again.", 12.5f, 0xFF94A3B8, false);
             addView.invoke(uBot, uHintTv, llLpCtor3.newInstance(0, WRAP_CONTENT, 1.0f));
 
             Object uOpenDashBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(uOpenDashBtn, "📊 대시보드 열기", 14.5f, 0xFFFFFFFF, true);
+            setTextViewStyle(uOpenDashBtn, "📊 Open dashboard", 14.5f, 0xFFFFFFFF, true);
             tvSetGravity.invoke(uOpenDashBtn, 17);
             setPad.invoke(uOpenDashBtn, 22, 11, 22, 11);
             setRoundedBg(uOpenDashBtn, 0xFF0284C7, 0xFF38BDF8, 1, 10f);
@@ -2520,7 +2520,7 @@ public class UsbWifiStatusMain {
             addView.invoke(uBot, uOpenDashBtn, uodLp);
 
             Object uCloseBtn = tvCtor.newInstance(sysContext);
-            setTextViewStyle(uCloseBtn, "✔ 확인 (닫기)", 14.5f, 0xFFFFFFFF, true);
+            setTextViewStyle(uCloseBtn, "✔ Close", 14.5f, 0xFFFFFFFF, true);
             tvSetGravity.invoke(uCloseBtn, 17);
             setPad.invoke(uCloseBtn, 26, 11, 26, 11);
             setRoundedBg(uCloseBtn, 0xFF059669, 0xFF34D399, 1, 10f);
@@ -2683,10 +2683,10 @@ public class UsbWifiStatusMain {
                     setVis.invoke(mainScreenBox, 8);
                     setVis.invoke(editModalBox, 8);
                     setVis.invoke(updateNotesModalBox, 0);
-                    setText.invoke(updateModalTitleTv, "v" + updateModalVersion + " 업데이트 안내");
+                    setText.invoke(updateModalTitleTv, "v" + updateModalVersion + " release notes");
                     setText.invoke(updateModalBodyTv, updateModalNotes);
                     long rem = Math.max(1L, updateModalAutoCloseSec - elapsedSec);
-                    setText.invoke(updateModalTimerTv, "자동 닫힘: " + rem + "초 후");
+                    setText.invoke(updateModalTimerTv, "Closes in " + rem + " s");
                     return;
                 } else {
                     setVis.invoke(editModalBox, 8);
@@ -2715,49 +2715,49 @@ public class UsbWifiStatusMain {
                 }
 
                 if (!snap.usbDonglePresent) {
-                    setText.invoke(statusPillTv, "● USB 무선랜카드 미연결");
+                    setText.invoke(statusPillTv, "● USB Wi-Fi unplugged");
                     setColor.invoke(statusPillTv, 0xFFFDA4AF);
                     setRoundedBg(statusPillTv, 0x33E11D48, 0x66F43F5E, 1, 20f);
                 } else if (isStaMode) {
                     if (snap.staConnected) {
-                        setText.invoke(statusPillTv, "● [" + snap.staConnectedSsid + "] 수신 연결됨");
+                        setText.invoke(statusPillTv, "● [" + snap.staConnectedSsid + "] connected");
                         setColor.invoke(statusPillTv, 0xFF6EE7B7);
                         setRoundedBg(statusPillTv, 0x3310B981, 0x6634D399, 1, 20f);
                     } else if (snap.wpaSuppAlive) {
-                        String tgt = snap.staSsid.isEmpty() ? "Wi-Fi 선택 대기 중" : ("[" + snap.staSsid + "] 연결 중...");
+                        String tgt = snap.staSsid.isEmpty() ? "Choose a network" : ("[" + snap.staSsid + "] connecting...");
                         setText.invoke(statusPillTv, "● " + tgt);
                         setColor.invoke(statusPillTv, 0xFFFCD34D);
                         setRoundedBg(statusPillTv, 0x33F59E0B, 0x66FBBF24, 1, 20f);
                     } else if ("missing_wpa_supplicant".equals(snap.daemonError) || needsFallbackWpaSupplicant(installDir)) {
                         setText.invoke(statusPillTv, otaCheckingOrUpdating
-                                ? "● Wi-Fi 수신 모듈 설치 필요 (OTA 자동 설치 중...)"
-                                : "● Wi-Fi 수신 모듈 미설치 (OTA 업데이트 필요)");
+                                ? "● Installing Wi-Fi client..."
+                                : "● Update to install Wi-Fi client");
                         setColor.invoke(statusPillTv, 0xFFFDA4AF);
                         setRoundedBg(statusPillTv, 0x33E11D48, 0x66F43F5E, 1, 20f);
                     } else {
-                        setText.invoke(statusPillTv, "● 수신 모드 준비 중...");
+                        setText.invoke(statusPillTv, "● Starting Wi-Fi client...");
                         setColor.invoke(statusPillTv, 0xFFFCD34D);
                         setRoundedBg(statusPillTv, 0x33F59E0B, 0x66FBBF24, 1, 20f);
                     }
                 } else {
                     if (snap.hostapdAlive && snap.dnsmasqAlive && snap.ifaceUp) {
-                        setText.invoke(statusPillTv, "● 핫스팟 신호 송출 중");
+                        setText.invoke(statusPillTv, "● Hotspot active");
                         setColor.invoke(statusPillTv, 0xFF6EE7B7);
                         setRoundedBg(statusPillTv, 0x3310B981, 0x6634D399, 1, 20f);
                     } else if ("missing_hostapd".equals(snap.daemonError) || needsFallbackHostapd(installDir)) {
                         setText.invoke(statusPillTv, otaCheckingOrUpdating
-                                ? "● 핫스팟 모듈 설치 필요 (OTA 자동 설치 중...)"
-                                : "● 핫스팟 모듈 미설치 (OTA 업데이트 필요)");
+                                ? "● Installing hotspot..."
+                                : "● Update to install hotspot");
                         setColor.invoke(statusPillTv, 0xFFFDA4AF);
                         setRoundedBg(statusPillTv, 0x33E11D48, 0x66F43F5E, 1, 20f);
                     } else {
-                        setText.invoke(statusPillTv, "● 핫스팟 신호 준비 중...");
+                        setText.invoke(statusPillTv, "● Starting hotspot...");
                         setColor.invoke(statusPillTv, 0xFFFCD34D);
                         setRoundedBg(statusPillTv, 0x33F59E0B, 0x66FBBF24, 1, 20f);
                     }
                 }
 
-                setText.invoke(expertToggleBtn, isExpertView ? "✨ 간편 화면" : "🔧 상세 정보");
+                setText.invoke(expertToggleBtn, isExpertView ? "✨ Basic view" : "🔧 Details");
 
                 // 2. Toggle Active Body Panel (AP / STA / Expert)
                 if (isExpertView) {
@@ -2777,41 +2777,41 @@ public class UsbWifiStatusMain {
                 // 3. Populate AP Mode Views
                 setText.invoke(apSsidTv, snap.apSsid);
                 if (!snap.usbDonglePresent) {
-                    setText.invoke(apSsidHintTv, "⚠ USB 포트에 무선랜카드를 꽂아주세요");
+                    setText.invoke(apSsidHintTv, "⚠ Plug in a USB Wi-Fi adapter.");
                     setColor.invoke(apSsidHintTv, 0xFFFDA4AF);
                 } else if (snap.hostapdAlive) {
-                    setText.invoke(apSsidHintTv, "✔ 휴대폰 Wi-Fi 목록에서 이 이름을 선택하세요");
+                    setText.invoke(apSsidHintTv, "✔ Select this network on your phone.");
                     setColor.invoke(apSsidHintTv, 0xFF34D399);
                 } else if ("missing_hostapd".equals(snap.daemonError) || needsFallbackHostapd(installDir)) {
-                    setText.invoke(apSsidHintTv, "⚠ 순정 hostapd 없음 — 상단 [업데이트]로 모듈 설치 필요");
+                    setText.invoke(apSsidHintTv, "⚠ Tap Update to install hostapd.");
                     setColor.invoke(apSsidHintTv, 0xFFFDA4AF);
                 } else {
-                    setText.invoke(apSsidHintTv, "⏳ 무선 신호를 준비하고 있습니다...");
+                    setText.invoke(apSsidHintTv, "⏳ Starting hotspot...");
                     setColor.invoke(apSsidHintTv, 0xFFFCD34D);
                 }
 
                 boolean is5G = "a".equalsIgnoreCase(snap.apHwMode);
                 if (is5G) {
-                    setText.invoke(apBandDescTv, "5GHz (빠른 속도 · Ch " + snap.apChannel + ")");
+                    setText.invoke(apBandDescTv, "5 GHz (faster · Ch " + snap.apChannel + ")");
                     setRoundedBg(band5Btn, 0xFF7C3AED, 0xFFA78BFA, 1, 8f);
                     setColor.invoke(band5Btn, 0xFFFFFFFF);
                     setRoundedBg(band24Btn, 0x00000000, 0x00000000, 0, 8f);
                     setColor.invoke(band24Btn, 0xFF94A3B8);
                 } else {
-                    setText.invoke(apBandDescTv, "2.4GHz (넓은 범위 · Ch " + snap.apChannel + ")");
+                    setText.invoke(apBandDescTv, "2.4 GHz (longer range · Ch " + snap.apChannel + ")");
                     setRoundedBg(band24Btn, 0xFF0284C7, 0xFF38BDF8, 1, 8f);
                     setColor.invoke(band24Btn, 0xFFFFFFFF);
                     setRoundedBg(band5Btn, 0x00000000, 0x00000000, 0, 8f);
                     setColor.invoke(band5Btn, 0xFF94A3B8);
                 }
 
-                setText.invoke(pwMaskToggleBtn, isPwMasked ? "표시" : "숨김");
+                setText.invoke(pwMaskToggleBtn, isPwMasked ? "Show" : "Hide");
                 setText.invoke(apPassTv, isPwMasked ? "••••••••" : snap.apPass);
 
                 int cCount = snap.connectedClients.size();
-                setText.invoke(apClientCountBadgeTv, cCount + "대 연결됨");
+                setText.invoke(apClientCountBadgeTv, cCount + " connected");
                 if (cCount == 0) {
-                    setText.invoke(apClientListTv, "현재 연결된 기기가 없습니다.\n\n휴대폰에서 [" + snap.apSsid + "]를 선택해 연결하세요.");
+                    setText.invoke(apClientListTv, "No devices connected.\n\nOn your phone, select [" + snap.apSsid + "] to connect.");
                 } else {
                     StringBuilder csb = new StringBuilder();
                     int maxShow = Math.min(4, cCount);
@@ -2825,31 +2825,31 @@ public class UsbWifiStatusMain {
 
                 // 4. Populate STA (Client) Mode Views
                 if (snap.staConnected) {
-                    setText.invoke(staConnBadgeTv, "● 연결됨 (" + snap.staBand + ")");
+                    setText.invoke(staConnBadgeTv, "● Connected (" + snap.staBand + ")");
                     setColor.invoke(staConnBadgeTv, 0xFF6EE7B7);
                     setRoundedBg(staConnBadgeTv, 0x3310B981, 0x6634D399, 1, 12f);
                     setText.invoke(staConnectedSsidTv, snap.staConnectedSsid);
-                    String ipDisp = snap.ifaceIp.isEmpty() ? "DHCP IP 할당 중..." : snap.ifaceIp;
+                    String ipDisp = snap.ifaceIp.isEmpty() ? "Getting IP address..." : snap.ifaceIp;
                     setText.invoke(staConnectedDetailTv,
-                            "• 신호 세기 : " + snap.staRssi + "\n"
-                                    + "• 할당 IP : " + ipDisp + "\n"
-                                    + "• 상태 : ✔ 외부 와이파이 수신 연결됨");
+                            "• Signal: " + snap.staRssi + "\n"
+                                    + "• IP address: " + ipDisp + "\n"
+                                    + "• Status: ✔ Connected to Wi-Fi");
                 } else if ("missing_wpa_supplicant".equals(snap.daemonError) || needsFallbackWpaSupplicant(installDir)) {
-                    setText.invoke(staConnBadgeTv, "⚠ 모듈 미설치");
+                    setText.invoke(staConnBadgeTv, "⚠ Missing component");
                     setColor.invoke(staConnBadgeTv, 0xFFFDA4AF);
                     setRoundedBg(staConnBadgeTv, 0x33E11D48, 0x66F43F5E, 1, 12f);
-                    setText.invoke(staConnectedSsidTv, snap.staSsid.isEmpty() ? "Wi-Fi 수신 모듈 필요" : snap.staSsid);
+                    setText.invoke(staConnectedSsidTv, snap.staSsid.isEmpty() ? "Wi-Fi client required" : snap.staSsid);
                     setText.invoke(staConnectedDetailTv,
-                            "• 원인 : 순정 Wi-Fi 미탑재 차량 (/system/bin/wpa_supplicant 없음)\n"
-                                    + "• 해결 : 상단 [☁️ 업데이트] 실행 시 폴백 모듈 자동 설치");
+                            "• Missing /system/bin/wpa_supplicant\n"
+                                    + "• Tap Update to install the Wi-Fi client.");
                 } else {
-                    setText.invoke(staConnBadgeTv, snap.staSsid.isEmpty() ? "⚪ 미연결" : "⏳ 연결 시도 중");
+                    setText.invoke(staConnBadgeTv, snap.staSsid.isEmpty() ? "⚪ Disconnected" : "⏳ Connecting");
                     setColor.invoke(staConnBadgeTv, 0xFFFCD34D);
                     setRoundedBg(staConnBadgeTv, 0x33F59E0B, 0x66FBBF24, 1, 12f);
-                    setText.invoke(staConnectedSsidTv, snap.staSsid.isEmpty() ? "연결된 Wi-Fi 없음" : snap.staSsid);
+                    setText.invoke(staConnectedSsidTv, snap.staSsid.isEmpty() ? "No Wi-Fi connection" : snap.staSsid);
                     setText.invoke(staConnectedDetailTv,
-                            "• 상태 : " + (snap.staSsid.isEmpty() ? "우측 목록에서 Wi-Fi를 터치해 연결하세요" : "비밀번호 확인 또는 신호 검색 중...") + "\n"
-                                    + "• 인터페이스 : " + (snap.usbIface.isEmpty() ? "rtwlan0" : snap.usbIface));
+                            "• Status: " + (snap.staSsid.isEmpty() ? "Tap a network on the right to connect." : "Checking password or signal...") + "\n"
+                                    + "• Interface: " + (snap.usbIface.isEmpty() ? "rtwlan0" : snap.usbIface));
                 }
 
                 int totalScans = snap.staScanList.size();
@@ -2866,23 +2866,23 @@ public class UsbWifiStatusMain {
                         boolean isCur = snap.staConnected && se.ssid.equals(snap.staConnectedSsid);
                         setText.invoke(staScanRowTitleTvs[i], "📶 " + se.ssid);
                         setText.invoke(staScanRowSubTvs[i], isCur
-                                ? "✔ 현재 연결됨 (" + se.rssi + " dBm) · 터치하여 수정"
-                                : ("신호 (" + se.rssi + " dBm) · 터치하여 연결"));
+                                ? "✔ Connected (" + se.rssi + " dBm) · Tap to edit"
+                                : ("Signal (" + se.rssi + " dBm) · Tap to connect"));
                         setColor.invoke(staScanRowSubTvs[i], isCur ? 0xFF34D399 : 0xFF94A3B8);
                         setText.invoke(staScanRowBandTvs[i], se.band + (se.secured ? " 🔒" : " 🔓"));
                         setRoundedBg(staScanRowViews[i], isCur ? 0xFF064E3B : 0xFF0F172A, isCur ? 0xFF10B981 : 0xFF334155, 1, 10f);
                     } else {
                         staScanRowSsids[i] = "";
                         staScanRowSecured[i] = false;
-                        setText.invoke(staScanRowTitleTvs[i], (idx == 0) ? "📶 주변 Wi-Fi 검색 결과 대기 중..." : "➕ 직접 Wi-Fi 이름(SSID) 입력하기");
-                        setText.invoke(staScanRowSubTvs[i], (idx == 0) ? "상단 [🔄 다시 검색]을 누르거나 터치하여 직접 입력" : "터치하여 화면 키보드로 연결");
+                        setText.invoke(staScanRowTitleTvs[i], (idx == 0) ? "📶 Waiting for scan results..." : "➕ Enter a Wi-Fi name (SSID)");
+                        setText.invoke(staScanRowSubTvs[i], (idx == 0) ? "Tap Rescan or enter a name manually." : "Tap to open the keyboard.");
                         setColor.invoke(staScanRowSubTvs[i], 0xFF64748B);
                         setText.invoke(staScanRowBandTvs[i], "");
                         setRoundedBg(staScanRowViews[i], 0xFF0F172A, 0xFF1E293B, 1, 10f);
                     }
                 }
                 if (staScanPageTv != null) {
-                    setText.invoke(staScanPageTv, (staScanPage + 1) + " / " + totalPages + " (" + totalScans + "개)");
+                    setText.invoke(staScanPageTv, (staScanPage + 1) + " / " + totalPages + " (" + totalScans + ")");
                 }
                 if (staScanPrevBtn != null) {
                     boolean hasPrev = staScanPage > 0;
@@ -2898,7 +2898,7 @@ public class UsbWifiStatusMain {
                 if (snap.savedStaList.isEmpty()) {
                     staSavedRowSsids[0] = "";
                     setVis.invoke(staSavedRowViews[0], 0);
-                    setText.invoke(staSavedRowTitleTvs[0], "저장된 Wi-Fi 없음 (연결 시 자동 저장)");
+                    setText.invoke(staSavedRowTitleTvs[0], "Networks are saved when you connect.");
                     setColor.invoke(staSavedRowTitleTvs[0], 0xFF64748B);
                     setRoundedBg(staSavedRowViews[0], 0xFF0F172A, 0xFF1E293B, 1, 10f);
                     setVis.invoke(staSavedRowDelBtns[0], 8);
@@ -2924,21 +2924,21 @@ public class UsbWifiStatusMain {
                         }
                     }
                 }
-                setText.invoke(staTrafficTv, "⬇ 수신 데이터 : " + formatBytes(snap.rxBytes) + "\n⬆ 송신 데이터 : " + formatBytes(snap.txBytes));
+                setText.invoke(staTrafficTv, "⬇ Received: " + formatBytes(snap.rxBytes) + "\n⬆ Sent: " + formatBytes(snap.txBytes));
 
                 // 5. Populate Expert View
-                String usbStr = snap.usbDonglePresent ? ("🟢 " + snap.usbDongleDesc) : "🔴 미연결";
-                String drvStr = snap.driverLoaded ? ("🟢 " + snap.driverModuleFile + " (" + snap.driverMemInfo + ")") : "🔴 미로드";
-                String ifaceStr = snap.usbIface.isEmpty() ? "⚪ 미생성" : ((snap.ifaceUp ? "🟢 " : "🟠 ") + snap.usbIface + " | IP: " + (snap.ifaceIp.isEmpty() ? "없음" : snap.ifaceIp));
-                String modeDesc = isStaMode ? "Client / STA (와이파이 수신 — wpa_supplicant)" : "AP (핫스팟 송출 — hostapd_usb + dnsmasq)";
+                String usbStr = snap.usbDonglePresent ? ("🟢 " + snap.usbDongleDesc) : "🔴 Disconnected";
+                String drvStr = snap.driverLoaded ? ("🟢 " + snap.driverModuleFile + " (" + snap.driverMemInfo + ")") : "🔴 Not loaded";
+                String ifaceStr = snap.usbIface.isEmpty() ? "⚪ Unavailable" : ((snap.ifaceUp ? "🟢 " : "🟠 ") + snap.usbIface + " | IP: " + (snap.ifaceIp.isEmpty() ? "None" : snap.ifaceIp));
+                String modeDesc = isStaMode ? "Wi-Fi client (STA) — wpa_supplicant" : "Hotspot (AP) — hostapd_usb + dnsmasq";
 
                 StringBuilder leftSb = new StringBuilder(512);
-                leftSb.append("• 플랫폼/커널 : ").append(snap.platform).append(" (").append(snap.model).append(") | Linux ").append(snap.kernelRel).append("\n");
-                leftSb.append("• 동작 모드 : ").append(modeDesc).append("\n");
-                leftSb.append("• USB 랜카드 : ").append(usbStr).append("\n");
-                leftSb.append("• 드라이버 모듈 : ").append(drvStr).append("\n");
-                leftSb.append("• 인터페이스 : ").append(ifaceStr).append(" | 순정 wlan0 완벽 분리\n");
-                leftSb.append("• 백그라운드 데몬 : ").append(snap.daemonAlive ? ("🟢 PID " + snap.daemonPid) : "🔴 중지됨")
+                leftSb.append("• Platform/kernel: ").append(snap.platform).append(" (").append(snap.model).append(") | Linux ").append(snap.kernelRel).append("\n");
+                leftSb.append("• Mode: ").append(modeDesc).append("\n");
+                leftSb.append("• USB Wi-Fi: ").append(usbStr).append("\n");
+                leftSb.append("• Driver: ").append(drvStr).append("\n");
+                leftSb.append("• Interface: ").append(ifaceStr).append(" | Separate from built-in wlan0\n");
+                leftSb.append("• Service: ").append(snap.daemonAlive ? ("🟢 PID " + snap.daemonPid) : "🔴 Stopped")
                         .append("  |  GitHub OTA: v").append(UI_VERSION).append(" (").append(otaStatusSummary).append(")");
 
                 StringBuilder rightSb = new StringBuilder(512);
@@ -2951,31 +2951,31 @@ public class UsbWifiStatusMain {
 
                 if (otaUpdateBtn != null) {
                     if (otaCheckingOrUpdating) {
-                        setText.invoke(otaUpdateBtn, "⏳ 확인 중...");
+                        setText.invoke(otaUpdateBtn, "⏳ Checking...");
                         setRoundedBg(otaUpdateBtn, 0xFF334155, 0xFF94A3B8, 1, 11f);
                     } else if (otaUpdateAvailable) {
-                        setText.invoke(otaUpdateBtn, "☁️ 업데이트 (NEW)");
+                        setText.invoke(otaUpdateBtn, "☁️ Update (new)");
                         setRoundedBg(otaUpdateBtn, 0xFFD97706, 0xFFFBBF24, 1, 11f);
                     } else {
-                        setText.invoke(otaUpdateBtn, "☁️ 업데이트");
+                        setText.invoke(otaUpdateBtn, "☁️ Update");
                         setRoundedBg(otaUpdateBtn, 0xFF4F46E5, 0xFF818CF8, 1, 11f);
                     }
                 }
                 if (autoUpdateToggleBtn != null) {
                     boolean autoOn = !"0".equals(snap.autoUpdate);
-                    setText.invoke(autoUpdateToggleBtn, autoOn ? "☁️ 자동업데이트: 켜짐" : "☁️ 자동업데이트: 꺼짐");
+                    setText.invoke(autoUpdateToggleBtn, autoOn ? "☁️ Auto-update: On" : "☁️ Auto-update: Off");
                     setRoundedBg(autoUpdateToggleBtn, autoOn ? 0xFF312E81 : 0xFF1E293B, autoOn ? 0xFF6366F1 : 0xFF475569, 1, 8f);
                 }
 
                 setText.invoke(headerSysInfoTextView, "CPU " + snap.cpuLoadPct + "%  |  " + snap.ramSummary);
-                setText.invoke(subnetCycleBtn, "🌐 AP 서브넷: " + snap.forceSubnet);
+                setText.invoke(subnetCycleBtn, "🌐 AP subnet: " + snap.forceSubnet);
                 setText.invoke(leftColTextView, leftSb.toString());
                 setText.invoke(rightColTextView, rightSb.toString());
 
                 // 6. Footer Status & Timer
                 long remainClose = Math.max(1L, 90L - elapsedSec);
                 setText.invoke(footerStatusTextView, actionBannerMsg);
-                setText.invoke(footerTimerTextView, "자동 닫힘: " + remainClose + "초 후  |  v" + UI_VERSION);
+                setText.invoke(footerTimerTextView, "Closes in " + remainClose + " s  |  v" + UI_VERSION);
             } catch (Throwable ignored) {
             }
         }
@@ -3049,7 +3049,7 @@ public class UsbWifiStatusMain {
 
         private static void connectSavedStaFromUi(final String targetSsid) {
             final String savedPass = lookupSavedStaPassword(targetSsid);
-            actionBannerMsg = "📶 저장된 Wi-Fi [" + targetSsid + "]에 연결을 요청하고 있습니다...";
+            actionBannerMsg = "📶 Connecting to saved network [" + targetSsid + "]...";
             postToUi(REFRESH_TASK);
             new Thread(new Runnable() {
                 @Override
@@ -3066,7 +3066,7 @@ public class UsbWifiStatusMain {
                         writeBytesAtomic(new File(TMP_DIR_PATH, "force_restart"), "1\n".getBytes(UTF8));
                         latestSnapshot = collectSnapshot(installDir);
                     } catch (Throwable t) {
-                        actionBannerMsg = "⚠️ 저장된 Wi-Fi 연결 실패: " + t.getMessage();
+                        actionBannerMsg = "⚠️ Could not connect to saved network: " + t.getMessage();
                     }
                     postToUi(REFRESH_TASK);
                 }
@@ -3074,7 +3074,7 @@ public class UsbWifiStatusMain {
         }
 
         private static void removeSavedStaFromUi(final String targetSsid) {
-            actionBannerMsg = "🗑 저장된 Wi-Fi [" + targetSsid + "]을(를) 목록에서 삭제하고 있습니다...";
+            actionBannerMsg = "🗑 Removing saved network [" + targetSsid + "]...";
             postToUi(REFRESH_TASK);
             new Thread(new Runnable() {
                 @Override
@@ -3104,9 +3104,9 @@ public class UsbWifiStatusMain {
                             writeBytesAtomic(new File(TMP_DIR_PATH, "disconnect_sta"), "1\n".getBytes(UTF8));
                         }
                         latestSnapshot = collectSnapshot(installDir);
-                        actionBannerMsg = "✅ 저장된 Wi-Fi [" + targetSsid + "]을(를) 삭제했습니다.";
+                        actionBannerMsg = "✅ Removed [" + targetSsid + "] from saved networks.";
                     } catch (Throwable t) {
-                        actionBannerMsg = "⚠️ 저장된 Wi-Fi 삭제 실패: " + t.getMessage();
+                        actionBannerMsg = "⚠️ Could not remove saved network: " + t.getMessage();
                     }
                     postToUi(REFRESH_TASK);
                 }
@@ -3118,7 +3118,7 @@ public class UsbWifiStatusMain {
                 Class<?> tvCls = Class.forName("android.widget.TextView");
                 Method setText = tvCls.getMethod("setText", CharSequence.class);
                 if (kbShiftBtn != null) {
-                    setText.invoke(kbShiftBtn, kbUpper ? "⬆ 대문자" : "⬇ 소문자");
+                    setText.invoke(kbShiftBtn, kbUpper ? "⬆ ABC" : "⬇ abc");
                     setRoundedBg(kbShiftBtn, kbUpper ? 0xFF0284C7 : 0xFF334155, kbUpper ? 0xFF38BDF8 : 0xFF64748B, 1, 12f);
                 }
                 for (int i = 0; i < kbLetterBtns.size(); i++) {
@@ -3163,9 +3163,9 @@ public class UsbWifiStatusMain {
 
                 boolean isSta = "sta".equals(modalContext);
                 setText.invoke(modalTitleTv, isSta
-                        ? "✏️ 외부 Wi-Fi 네트워크 연결 설정"
-                        : "✏️ 내 차량 핫스팟 이름(SSID) · 비밀번호 변경");
-                setText.invoke(modalSaveBtn, isSta ? "✔ 이 Wi-Fi에 연결하기" : "✔ 저장 및 적용");
+                        ? "✏️ Connect to Wi-Fi"
+                        : "✏️ Edit hotspot name and password");
+                setText.invoke(modalSaveBtn, isSta ? "✔ Connect" : "✔ Save & apply");
 
                 if ("ssid".equals(activeEditField)) {
                     setRoundedBg(modalSsidFieldBox, 0xFF0F172A, 0xFF38BDF8, 2, 12f);
@@ -3181,43 +3181,43 @@ public class UsbWifiStatusMain {
                         ? (editingPass.isEmpty() || (editingPass.length() >= 8 && editingPass.length() <= 63))
                         : (editingPass.length() >= 8 && editingPass.length() <= 63);
 
-                setText.invoke(modalSsidValueTv, editingSsid.isEmpty() ? "(이름을 입력하세요)" : editingSsid);
+                setText.invoke(modalSsidValueTv, editingSsid.isEmpty() ? "(Enter network name)" : editingSsid);
                 setColor.invoke(modalSsidValueTv, editingSsid.isEmpty() ? 0xFF64748B : 0xFFFFFFFF);
-                setText.invoke(modalSsidLenTv, sTrim.length() + " / 32자");
+                setText.invoke(modalSsidLenTv, sTrim.length() + " / 32");
 
                 if (isSta && editingPass.isEmpty()) {
-                    setText.invoke(modalPassValueTv, "(비밀번호 없음 — 개방형 Wi-Fi)");
+                    setText.invoke(modalPassValueTv, "(Open network, no password)");
                     setColor.invoke(modalPassValueTv, 0xFF94A3B8);
                     setText.invoke(modalPassLenTv, modalStaSecured
-                            ? "✔ 개방형(비번 없음) / 보안 AP는 8자+"
-                            : "✔ 개방형 (비밀번호 없음)");
+                            ? "✔ Open or 8–63 characters"
+                            : "✔ Open network");
                     setColor.invoke(modalPassLenTv, 0xFF34D399);
                 } else {
-                    setText.invoke(modalPassValueTv, editingPass.isEmpty() ? "(비밀번호 8자 이상)" : editingPass);
+                    setText.invoke(modalPassValueTv, editingPass.isEmpty() ? "(8–63 characters)" : editingPass);
                     setColor.invoke(modalPassValueTv, editingPass.isEmpty() ? 0xFF64748B : 0xFFFCD34D);
                     if (passOk) {
-                        setText.invoke(modalPassLenTv, "✔ " + editingPass.length() + "자 가능");
+                        setText.invoke(modalPassLenTv, "✔ " + editingPass.length() + " characters");
                         setColor.invoke(modalPassLenTv, 0xFF34D399);
                     } else {
                         setText.invoke(modalPassLenTv, isSta
-                                ? ("⚠ " + editingPass.length() + "자 (비우거나 8자 이상)")
-                                : ("⚠ " + editingPass.length() + "자 (8자 이상)"));
+                                ? ("⚠ " + editingPass.length() + " (blank or 8–63)")
+                                : ("⚠ " + editingPass.length() + " (8–63 required)"));
                         setColor.invoke(modalPassLenTv, 0xFFFDA4AF);
                     }
                 }
 
                 if (ssidOk && passOk) {
                     setText.invoke(modalValidationTv, isSta
-                            ? "  ✔ [연결하기]를 누르면 해당 Wi-Fi에 접속합니다"
-                            : "  ✔ 우측 키보드로 입력 후 [저장 및 적용]을 누르세요");
+                            ? "  ✔ Tap Connect to join this network."
+                            : "  ✔ Use the keyboard, then tap Save & apply.");
                     setColor.invoke(modalValidationTv, 0xFF34D399);
                     setRoundedBg(modalSaveBtn, 0xFF059669, 0xFF34D399, 1, 10f);
                 } else {
                     setText.invoke(modalValidationTv, !ssidOk
-                            ? "  ⚠ 와이파이 이름(SSID)을 1자 이상 입력해 주세요"
+                            ? "  ⚠ Enter a Wi-Fi name (SSID)."
                             : (isSta
-                                ? "  ⚠ 비밀번호를 비우거나(개방형) 8자리 이상 입력해 주세요"
-                                : "  ⚠ 비밀번호는 8자리 이상 입력해야 합니다"));
+                                ? "  ⚠ Leave blank for open Wi-Fi or enter 8–63 characters."
+                                : "  ⚠ Enter a password with 8–63 characters."));
                     setColor.invoke(modalValidationTv, 0xFFFDA4AF);
                     setRoundedBg(modalSaveBtn, 0xFF334155, 0xFF475569, 1, 10f);
                 }
@@ -3236,14 +3236,14 @@ public class UsbWifiStatusMain {
                 return;
             }
             if (!isSafeConfigValue(newSsid) || !isSafeConfigValue(newPass)) {
-                actionBannerMsg = "⚠️ 이 Wi-Fi 이름에는 저장할 수 없는 제어 문자가 포함되어 있습니다.";
+                actionBannerMsg = "⚠️ The Wi-Fi name contains unsupported control characters.";
                 postToUi(REFRESH_TASK);
                 return;
             }
             isEditModalOpen = false;
             actionBannerMsg = isSta
-                    ? ("📶 외부 Wi-Fi [" + newSsid + "]에 연결을 요청하고 있습니다...")
-                    : ("✅ 새 핫스팟 설정([" + newSsid + "])을 저장하고 신호를 재시작합니다...");
+                    ? ("📶 Connecting to [" + newSsid + "]...")
+                    : ("✅ Saved settings for [" + newSsid + "]. Restarting hotspot...");
             postToUi(REFRESH_TASK);
 
             new Thread(new Runnable() {
@@ -3269,7 +3269,7 @@ public class UsbWifiStatusMain {
                         writeBytesAtomic(new File(TMP_DIR_PATH, "force_restart"), "1\n".getBytes(UTF8));
                         latestSnapshot = collectSnapshot(installDir);
                     } catch (Throwable t) {
-                        actionBannerMsg = "⚠️ 설정 저장 실패: " + t.getMessage();
+                        actionBannerMsg = "⚠️ Could not save settings: " + t.getMessage();
                     }
                     postToUi(REFRESH_TASK);
                 }
@@ -3279,8 +3279,8 @@ public class UsbWifiStatusMain {
         private static void switchWifiModeFromUi(final String targetMode) {
             isExpertView = false;
             actionBannerMsg = "sta".equals(targetMode)
-                    ? "📶 [와이파이 수신 모드(Client)]로 전환 중입니다..."
-                    : "📡 [핫스팟 모드(AP)]로 전환 중입니다...";
+                    ? "📶 Switching to Wi-Fi Client..."
+                    : "📡 Switching to Hotspot...";
             postToUi(REFRESH_TASK);
             new Thread(new Runnable() {
                 @Override
@@ -3296,7 +3296,7 @@ public class UsbWifiStatusMain {
                         writeBytesAtomic(new File(TMP_DIR_PATH, "force_restart"), "1\n".getBytes(UTF8));
                         latestSnapshot = collectSnapshot(installDir);
                     } catch (Throwable t) {
-                        actionBannerMsg = "⚠️ 모드 전환 실패: " + t.getMessage();
+                        actionBannerMsg = "⚠️ Could not switch modes: " + t.getMessage();
                     }
                     postToUi(REFRESH_TASK);
                 }
@@ -3305,8 +3305,8 @@ public class UsbWifiStatusMain {
 
         private static void selectBandFromUi(final String targetHwMode) {
             final String nextChan = "a".equalsIgnoreCase(targetHwMode) ? "149" : "6";
-            String label = "a".equalsIgnoreCase(targetHwMode) ? "5GHz 고속 (Ch 149)" : "2.4GHz 일반 (Ch 6)";
-            actionBannerMsg = "📻 송출 주파수를 [" + label + "]로 변경하고 재시작합니다...";
+            String label = "a".equalsIgnoreCase(targetHwMode) ? "5 GHz (Ch 149)" : "2.4 GHz (Ch 6)";
+            actionBannerMsg = "📻 Switching to [" + label + "] and restarting the hotspot...";
             postToUi(REFRESH_TASK);
             new Thread(new Runnable() {
                 @Override
@@ -3320,7 +3320,7 @@ public class UsbWifiStatusMain {
                         writeBytesAtomic(new File(TMP_DIR_PATH, "force_restart"), "1\n".getBytes(UTF8));
                         latestSnapshot = collectSnapshot(installDir);
                     } catch (Throwable t) {
-                        actionBannerMsg = "⚠️ 주파수 변경 실패: " + t.getMessage();
+                        actionBannerMsg = "⚠️ Could not change the Wi-Fi band: " + t.getMessage();
                     }
                     postToUi(REFRESH_TASK);
                 }
@@ -3328,7 +3328,7 @@ public class UsbWifiStatusMain {
         }
 
         private static void triggerStaScanFromUi() {
-            actionBannerMsg = "🔄 주변 Wi-Fi 네트워크를 다시 검색하고 있습니다...";
+            actionBannerMsg = "🔄 Scanning for nearby Wi-Fi networks...";
             postToUi(REFRESH_TASK);
             new Thread(new Runnable() {
                 @Override
@@ -3337,7 +3337,7 @@ public class UsbWifiStatusMain {
                         writeBytesAtomic(new File(TMP_DIR_PATH, "trigger_scan"), "1\n".getBytes(UTF8));
                         Thread.sleep(4500L);
                         latestSnapshot = collectSnapshot(installDir);
-                        actionBannerMsg = "✅ 주변 Wi-Fi 검색 완료! 연결할 네트워크를 터치하세요.";
+                        actionBannerMsg = "✅ Scan complete. Tap a network to connect.";
                     } catch (Throwable ignored) {
                     }
                     postToUi(REFRESH_TASK);
@@ -3346,7 +3346,7 @@ public class UsbWifiStatusMain {
         }
 
         private static void disconnectStaFromUi() {
-            actionBannerMsg = "🔌 현재 외부 Wi-Fi 연결을 해제합니다...";
+            actionBannerMsg = "🔌 Disconnecting from Wi-Fi...";
             postToUi(REFRESH_TASK);
             new Thread(new Runnable() {
                 @Override
@@ -3361,7 +3361,7 @@ public class UsbWifiStatusMain {
                         writeBytesAtomic(new File(TMP_DIR_PATH, "disconnect_sta"), "1\n".getBytes(UTF8));
                         Thread.sleep(1000L);
                         latestSnapshot = collectSnapshot(installDir);
-                        actionBannerMsg = "🔌 외부 Wi-Fi 연결이 해제되었습니다.";
+                        actionBannerMsg = "🔌 Disconnected from Wi-Fi.";
                     } catch (Throwable ignored) {
                     }
                     postToUi(REFRESH_TASK);
@@ -3370,7 +3370,7 @@ public class UsbWifiStatusMain {
         }
 
         private static void triggerRestartHotspotFromUi() {
-            actionBannerMsg = "⏳ 무선랜 서비스를 재시작하고 있습니다...";
+            actionBannerMsg = "⏳ Restarting the Wi-Fi service...";
             postToUi(REFRESH_TASK);
             new Thread(new Runnable() {
                 @Override
@@ -3387,9 +3387,9 @@ public class UsbWifiStatusMain {
                             }
                         }
                         Thread.sleep(1500L);
-                        actionBannerMsg = "✅ 재시작 명령 전달 완료! (잠시 후 상태가 갱신됩니다)";
+                        actionBannerMsg = "✅ Restart requested. The status will refresh shortly.";
                     } catch (Throwable t) {
-                        actionBannerMsg = "⚠️ 재시작 요청 오류: " + t.getMessage();
+                        actionBannerMsg = "⚠️ Could not request a restart: " + t.getMessage();
                     }
                     postToUi(REFRESH_TASK);
                 }
@@ -3410,10 +3410,10 @@ public class UsbWifiStatusMain {
                         });
                         latestSnapshot = collectSnapshot(installDir);
                         actionBannerMsg = "1".equals(nextVal)
-                                ? "☁️ GitHub 백그라운드 자동 업데이트가 [켜짐]으로 설정되었습니다."
-                                : "☁️ GitHub 백그라운드 자동 업데이트가 [꺼짐]으로 설정되었습니다.";
+                                ? "☁️ Automatic updates from GitHub are on."
+                                : "☁️ Automatic updates from GitHub are off.";
                     } catch (Throwable t) {
-                        actionBannerMsg = "⚠️ 자동 업데이트 설정 변경 실패: " + t.getMessage();
+                        actionBannerMsg = "⚠️ Could not change automatic updates: " + t.getMessage();
                     }
                     postToUi(REFRESH_TASK);
                 }
@@ -3422,7 +3422,7 @@ public class UsbWifiStatusMain {
 
         private static void triggerGitHubOtaFromUi() {
             if (otaCheckingOrUpdating) {
-                actionBannerMsg = "⏳ 이미 GitHub 업데이트 확인/다운로드가 진행 중입니다...";
+                actionBannerMsg = "⏳ An update check or download is already in progress.";
                 postToUi(REFRESH_TASK);
                 return;
             }
@@ -3431,8 +3431,8 @@ public class UsbWifiStatusMain {
             lastManualOtaTapMs = now;
 
             actionBannerMsg = forceReinstall
-                    ? "⬇️ GitHub(GRT47/HKG_5W_USB_Wlan)에서 최신 파일 강제 재설치 중..."
-                    : "⏳ GitHub(GRT47/HKG_5W_USB_Wlan)에서 최신 버전을 확인하고 있습니다...";
+                    ? "⬇️ Reinstalling the latest version from GitHub (GRT47/HKG_5W_USB_Wlan)..."
+                    : "⏳ Checking GitHub (GRT47/HKG_5W_USB_Wlan) for updates...";
             postToUi(REFRESH_TASK);
 
             new Thread(new Runnable() {
@@ -3458,7 +3458,7 @@ public class UsbWifiStatusMain {
                 String expWpaSha = getOrDefault(vmap, "sha256_wpa_supplicant", "").toLowerCase(Locale.US);
                 String expHostapdSha = getOrDefault(vmap, "sha256_hostapd", "").toLowerCase(Locale.US);
                 if (remoteVer.isEmpty() || expJarSha.length() != 64 || expDaemonSha.length() != 64) {
-                    throw new IOException("version.json 매니페스트 형식 오류");
+                    throw new IOException("Invalid version.json manifest");
                 }
                 otaRemoteVersion = remoteVer;
 
@@ -3485,9 +3485,9 @@ public class UsbWifiStatusMain {
                 String nowStr = new SimpleDateFormat("HH:mm", Locale.US).format(new Date());
                 if (!hasUpdate && !forceApply) {
                     otaUpdateAvailable = false;
-                    otaStatusSummary = "최신 v" + remoteVer + " 확인됨 " + nowStr;
+                    otaStatusSummary = "Latest v" + remoteVer + " checked at " + nowStr;
                     if (!silentIfUpToDate) {
-                        actionBannerMsg = "✅ 현재 GitHub 최신 버전(v" + remoteVer + ")입니다! (8초 내 한 번 더 누르면 강제 재설치)";
+                        actionBannerMsg = "✅ v" + remoteVer + " is up to date. Tap Update again within 8 seconds to reinstall.";
                     }
                     otaCheckingOrUpdating = false;
                     postToUi(REFRESH_TASK);
@@ -3496,14 +3496,14 @@ public class UsbWifiStatusMain {
 
                 otaUpdateAvailable = hasUpdate;
                 if (!applyIfNew && !forceApply) {
-                    otaStatusSummary = "새 버전 v" + remoteVer + " 대기 중";
-                    actionBannerMsg = "☁️ GitHub에 새 업데이트(v" + remoteVer + ")가 있습니다! 상단 [☁️ 업데이트]를 누르세요.";
+                    otaStatusSummary = "Update v" + remoteVer + " available";
+                    actionBannerMsg = "☁️ v" + remoteVer + " is available. Tap Update to install it.";
                     otaCheckingOrUpdating = false;
                     postToUi(REFRESH_TASK);
                     return;
                 }
 
-                actionBannerMsg = "⬇️ GitHub 새 버전(v" + remoteVer + ") 다운로드 및 SHA-256 무결성 검증 중...";
+                actionBannerMsg = "⬇️ Downloading v" + remoteVer + " from GitHub and verifying SHA-256 checksums...";
                 postToUi(REFRESH_TASK);
 
                 // 1. Download & verify usbwifistatus.b64 -> decoded JAR bytes
@@ -3511,14 +3511,14 @@ public class UsbWifiStatusMain {
                 byte[] newJarBytes = decodeBase64(new String(b64Bytes, UTF8));
                 String dlJarSha = sha256Hex(newJarBytes);
                 if (!expJarSha.equalsIgnoreCase(dlJarSha)) {
-                    throw new IOException("usbwifistatus.jar SHA-256 불일치 (" + dlJarSha.substring(0, 8) + ")");
+                    throw new IOException("usbwifistatus.jar SHA-256 mismatch (" + dlJarSha.substring(0, 8) + ")");
                 }
 
                 // 2. Download & verify usbwifi-hotspot-daemon.sh
                 byte[] newDaemonBytes = downloadGitHubOtaFile("usbwifi-hotspot-daemon.sh", 10000);
                 String dlDaemonSha = sha256Hex(newDaemonBytes);
                 if (!expDaemonSha.equalsIgnoreCase(dlDaemonSha)) {
-                    throw new IOException("daemon.sh SHA-256 불일치 (" + dlDaemonSha.substring(0, 8) + ")");
+                    throw new IOException("daemon.sh SHA-256 mismatch (" + dlDaemonSha.substring(0, 8) + ")");
                 }
 
                 // 3. Download & verify launch.sh
@@ -3527,7 +3527,7 @@ public class UsbWifiStatusMain {
                     newLaunchBytes = downloadGitHubOtaFile("launch.sh", 8000);
                     String dlLaunchSha = sha256Hex(newLaunchBytes);
                     if (!expLaunchSha.equalsIgnoreCase(dlLaunchSha)) {
-                        throw new IOException("launch.sh SHA-256 불일치 (" + dlLaunchSha.substring(0, 8) + ")");
+                        throw new IOException("launch.sh SHA-256 mismatch (" + dlLaunchSha.substring(0, 8) + ")");
                     }
                 }
 
@@ -3539,7 +3539,7 @@ public class UsbWifiStatusMain {
                     newWpaBytes = gunzipBytes(decodeBase64(new String(gzB64, UTF8)));
                     String dlWpaSha = sha256Hex(newWpaBytes);
                     if (!expWpaSha.equalsIgnoreCase(dlWpaSha)) {
-                        throw new IOException("wpa_supplicant SHA-256 불일치 (" + dlWpaSha.substring(0, 8) + ")");
+                        throw new IOException("wpa_supplicant SHA-256 mismatch (" + dlWpaSha.substring(0, 8) + ")");
                     }
                 }
                 byte[] newHostapdBytes = null;
@@ -3549,7 +3549,7 @@ public class UsbWifiStatusMain {
                     newHostapdBytes = gunzipBytes(decodeBase64(new String(gzB64, UTF8)));
                     String dlHostapdSha = sha256Hex(newHostapdBytes);
                     if (!expHostapdSha.equalsIgnoreCase(dlHostapdSha)) {
-                        throw new IOException("hostapd SHA-256 불일치 (" + dlHostapdSha.substring(0, 8) + ")");
+                        throw new IOException("hostapd SHA-256 mismatch (" + dlHostapdSha.substring(0, 8) + ")");
                     }
                 }
 
@@ -3594,10 +3594,10 @@ public class UsbWifiStatusMain {
                 }, 5);
 
                 otaUpdateAvailable = false;
-                otaStatusSummary = "v" + remoteVer + " 업데이트 완료!";
+                otaStatusSummary = "v" + remoteVer + " installed";
                 actionBannerMsg = (newWpaBytes != null || newHostapdBytes != null) && !jarChanged && !forceApply
-                        ? "✅ Wi-Fi 폴백 모듈(wpa_supplicant/hostapd) 설치 완료! 데몬을 재시작합니다."
-                        : "✅ GitHub v" + remoteVer + " 업데이트 완료! 2초 후 새 버전으로 자동 재시작합니다...";
+                        ? "✅ Installed the Wi-Fi components (wpa_supplicant/hostapd). Restarting the service."
+                        : "✅ GitHub v" + remoteVer + " installed. Restarting in 2 seconds...";
                 postToUi(REFRESH_TASK);
 
                 if (newWpaBytes != null || newHostapdBytes != null) {
@@ -3624,9 +3624,9 @@ public class UsbWifiStatusMain {
                     showUpdateNotesNow(dir, 30L);
                 }
             } catch (Throwable t) {
-                otaStatusSummary = "연결 확인 필요";
+                otaStatusSummary = "Check connection";
                 if (!silentIfUpToDate) {
-                    actionBannerMsg = "⚠️ GitHub 업데이트 실패: " + t.getMessage() + " (LTE 또는 Wi-Fi 인터넷 연결 확인)";
+                    actionBannerMsg = "⚠️ GitHub update failed: " + t.getMessage() + " (Check your LTE or Wi-Fi connection.)";
                 }
             } finally {
                 otaCheckingOrUpdating = false;
@@ -3654,9 +3654,9 @@ public class UsbWifiStatusMain {
                                 {"FORCE_SUBNET", nextSub}
                         });
                         writeBytesAtomic(new File(TMP_DIR_PATH, "force_restart"), "1\n".getBytes(UTF8));
-                        actionBannerMsg = "✅ 핫스팟 IP 대역 모드를 [" + nextSub + "]로 변경하고 재시작합니다.";
+                        actionBannerMsg = "✅ Hotspot subnet set to [" + nextSub + "]. Restarting...";
                     } catch (Throwable t) {
-                        actionBannerMsg = "⚠️ IP 대역 변경 실패: " + t.getMessage();
+                        actionBannerMsg = "⚠️ Could not change the subnet: " + t.getMessage();
                     }
                     postToUi(REFRESH_TASK);
                 }
@@ -3664,7 +3664,7 @@ public class UsbWifiStatusMain {
         }
 
         private static void triggerExportLogsFromUi() {
-            actionBannerMsg = "⏳ USB 메모리(/storage/usb0/usbwifi_hotspot_log)로 진단 로그 저장 중...";
+            actionBannerMsg = "⏳ Saving diagnostics to /storage/usb0/usbwifi_hotspot_log...";
             postToUi(REFRESH_TASK);
             new Thread(new Runnable() {
                 @Override
@@ -3674,12 +3674,12 @@ public class UsbWifiStatusMain {
                         String nowStr = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
                         File usbLogDir = new File("/storage/usb0/usbwifi_hotspot_log");
                         if (usbLogDir.isDirectory()) {
-                            actionBannerMsg = "✅ USB(/storage/usb0/usbwifi_hotspot_log)에 로그 저장 완료! (" + nowStr + ")";
+                            actionBannerMsg = "✅ Logs saved to /storage/usb0/usbwifi_hotspot_log (" + nowStr + ")";
                         } else {
-                            actionBannerMsg = "✅ 로컬(/data/local/tmp/usbwifi_hotspot)에 저장 완료! (USB 연결 시 자동 복사)";
+                            actionBannerMsg = "✅ Saved to /data/local/tmp/usbwifi_hotspot. Logs will copy to USB when connected.";
                         }
                     } catch (Throwable t) {
-                        actionBannerMsg = "⚠️ 로그 저장 중 오류: " + t.getMessage();
+                        actionBannerMsg = "⚠️ Could not save logs: " + t.getMessage();
                     }
                     postToUi(REFRESH_TASK);
                 }
@@ -4859,7 +4859,7 @@ public class UsbWifiStatusMain {
                 InputStream in = sslSock.getInputStream();
                 String statusLine = readHttpLine(in);
                 if (statusLine == null || !statusLine.contains(" 200")) {
-                    throw new IOException("HTTP 상태 오류: " + statusLine);
+                    throw new IOException("HTTP error: " + statusLine);
                 }
                 int contentLen = -1;
                 boolean chunked = false;
@@ -4881,7 +4881,7 @@ public class UsbWifiStatusMain {
                 if (tcpSock != null) try { tcpSock.close(); } catch (Exception ignored) {}
             }
         }
-        throw (lastErr != null) ? lastErr : new IOException("GitHub 서버 연결 실패");
+        throw (lastErr != null) ? lastErr : new IOException("Could not connect to GitHub");
     }
 
     private static String readHttpLine(InputStream in) throws IOException {
@@ -5579,11 +5579,11 @@ public class UsbWifiStatusMain {
                     if (activeCode != -1 && elapsed >= HOLD_DURATION_MS) {
                         holdTriggered = true;
                         triggerNow = true;
-                        triggerDetail = String.format(Locale.US, "MAP code=%d %.1f초 유지", activeCode, elapsed / 1000.0);
+                        triggerDetail = String.format(Locale.US, "MAP code=%d held for %.1f s", activeCode, elapsed / 1000.0);
                     } else if (activeCode == -1 && pulseCount >= 4 && (nowMs - lastReleaseMs) <= 450L && elapsed >= HOLD_DURATION_MS) {
                         holdTriggered = true;
                         triggerNow = true;
-                        triggerDetail = String.format(Locale.US, "MAP pulse code=%d %.1f초 유지", lastReleasedCode, elapsed / 1000.0);
+                        triggerDetail = String.format(Locale.US, "MAP pulse code=%d held for %.1f s", lastReleasedCode, elapsed / 1000.0);
                     }
                 }
             }
@@ -5967,7 +5967,7 @@ public class UsbWifiStatusMain {
         if (!"TP-Link RTL8831BU/8851BU".equals(classifyUsbWifiDongle("3625", "010b", "0bda", "b812")) || !is8851buDongle("3625", "010b")) {
             throw new AssertionError("TP-Link RTL8851BU (3625:010b) classification failed");
         }
-        if (!"Realtek CD-ROM 자동전환 중".equals(classifyUsbWifiDongle("0bda", "1a2b", "0bda", "b812")) || !is8851buDongle("0bda", "1a2b")) {
+        if (!"Realtek CD-ROM switching to Wi-Fi".equals(classifyUsbWifiDongle("0bda", "1a2b", "0bda", "b812")) || !is8851buDongle("0bda", "1a2b")) {
             throw new AssertionError("Realtek CD-ROM (0bda:1a2b) classification failed");
         }
         if (!"RTL8812BU".equals(classifyUsbWifiDongle("0bda", "b812", "0bda", "b812")) || is8851buDongle("0bda", "b812")) {

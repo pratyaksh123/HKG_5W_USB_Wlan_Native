@@ -2,11 +2,11 @@
   "version": "2.0.12",
   "repo": "GRT47/HKG_5W_USB_Wlan",
   "branch": "main",
-  "sha256_jar": "9a6099eed5d94119c7747e936c655c94f33310e6434c5eb9baf4abd9b7fb79f0",
+  "sha256_jar": "62acaf2a8e69c54249e8a635e02a810bb23055901e1ff276ce4d07a5ede4594d",
   "sha256_daemon": "da9af46f1d67cb59762bcc8cdad202aa14e588204c8bf8b1279bdccc0ecd5a03",
   "sha256_launch": "f178706c82d54480db7ed44041ffeaa2e9ea3e958ac1600dc850a4d385c4f9f4",
   "sha256_wpa_supplicant": "4bd97c6dfee9f7d3478d0fdc50baa4a3db890f9c12169ae227945c9f855b51a0",
   "sha256_hostapd": "8da57b87642c874d44853ee1a523d8f74849e617bae7b1a3159002aeaccc61cc",
   "description": "HKG Gen5W USB Wi-Fi Hotspot & Client Dual Mode (v2.0.12: Bundle static ARMv7 wpa_supplicant & hostapd fallback for Wi-Fi-less Gen5W trims + auto-OTA delivery, atomic daemon lock & missing-binary UI)",
-  "release_notes": "• 순정 Wi-Fi 미탑재 헤드유닛(일본 등)용 정적 wpa_supplicant/hostapd 자동 폴백 및 OTA 자동 설치\n• 시스템 바이너리 부재 시 '연결 중' 무한 대기 대신 모듈 미설치 안내 및 백오프 적용\n• 데몬 중복 실행 레이스 방지(원자적 락) 및 sysfs authorized 경고 억제\n• 순정 Wi-Fi 탑재 차량은 기존과 동일하게 /system/bin 순정 바이너리 우선 사용"
+  "release_notes": "• Units without built-in Wi-Fi can now install wpa_supplicant and hostapd automatically over the air.\n• If a component is missing, the dashboard explains how to install it and waits longer between retries.\n• Only one background service can run at a time. Redundant USB authorization warnings are hidden.\n• Units with built-in Wi-Fi still use the system tools in /system/bin first."
 }

@@ -2282,10 +2282,10 @@ def build() -> None:
             "sha256_hostapd": sha256_hap,
             "description": "HKG Gen5W USB Wi-Fi Hotspot & Client Dual Mode (v2.0.12: Bundle static ARMv7 wpa_supplicant & hostapd fallback for Wi-Fi-less Gen5W trims + auto-OTA delivery, atomic daemon lock & missing-binary UI)",
             "release_notes": (
-                "• 순정 Wi-Fi 미탑재 헤드유닛(일본 등)용 정적 wpa_supplicant/hostapd 자동 폴백 및 OTA 자동 설치\n"
-                "• 시스템 바이너리 부재 시 '연결 중' 무한 대기 대신 모듈 미설치 안내 및 백오프 적용\n"
-                "• 데몬 중복 실행 레이스 방지(원자적 락) 및 sysfs authorized 경고 억제\n"
-                "• 순정 Wi-Fi 탑재 차량은 기존과 동일하게 /system/bin 순정 바이너리 우선 사용"
+                "• Units without built-in Wi-Fi can now install wpa_supplicant and hostapd automatically over the air.\n"
+                "• If a component is missing, the dashboard explains how to install it and waits longer between retries.\n"
+                "• Only one background service can run at a time. Redundant USB authorization warnings are hidden.\n"
+                "• Units with built-in Wi-Fi still use the system tools in /system/bin first."
             ),
         },
         indent=2,

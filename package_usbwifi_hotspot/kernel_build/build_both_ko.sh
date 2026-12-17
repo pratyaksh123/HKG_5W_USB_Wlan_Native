@@ -34,13 +34,14 @@ export PATH="/opt/arm-eabi-4.7/bin:$PATH"
 export ARCH=arm
 export CROSS_COMPILE=arm-eabi-
 
-if [ ! -d /opt/src/rtl88x2bu/.git ]; then
-    rm -rf /opt/src/rtl88x2bu
-    git clone --depth 1 https://github.com/cilynx/rtl88x2bu.git /opt/src/rtl88x2bu
+if [ "$HKG_NATIVE" != 1 ]; then
+    if [ ! -d /opt/src/rtl88x2bu/.git ]; then
+        rm -rf /opt/src/rtl88x2bu
+        git clone --depth 1 https://github.com/cilynx/rtl88x2bu.git /opt/src/rtl88x2bu
+    fi
+    git -C /opt/src/rtl88x2bu checkout -- .
 fi
-
 cd /opt/src/rtl88x2bu
-git checkout -- .
 
 # Patch Makefile for GCC 4.7 and Telechips 3.18.24-tcc ARM kernel
 sed -i 's/ccflags-y += -Wextra/ccflags-y += -DCONFIG_LITTLE_ENDIAN -DCONFIG_IOCTL_CFG80211 -DRTW_USE_CFG80211_STA_EVENT/' Makefile
@@ -52,12 +53,15 @@ sed -i 's/CONFIG_PLATFORM_I386_PC = y/CONFIG_PLATFORM_I386_PC = n/' Makefile
 
 # Patch driver source files via Python
 python3 -c '
+import os
+native = os.environ.get("HKG_NATIVE") == "1"
 # 1. os_dep/linux/os_intfs.c
 p_intfs = "os_dep/linux/os_intfs.c"
 s = open(p_intfs, "r").read()
 assert "char *ifname = \"wlan%d\";" in s, "ifname not found in os_intfs.c"
-s = s.replace("char *ifname = \"wlan%d\";", "char *ifname = \"rtwlan%d\";", 1)
-if "char *if2name = \"wlan%d\";" in s:
+if not native:
+    s = s.replace("char *ifname = \"wlan%d\";", "char *ifname = \"rtwlan%d\";", 1)
+if not native and "char *if2name = \"wlan%d\";" in s:
     s = s.replace("char *if2name = \"wlan%d\";", "char *if2name = \"rtwlan%d\";", 1)
 assert "int rtw_en_napi = 1;" in s, "rtw_en_napi not found in os_intfs.c"
 s = s.replace("int rtw_en_napi = 1;", "int rtw_en_napi = 0;", 1)
@@ -112,6 +116,15 @@ replacement_set_ndev = """\t/* Do not bind netdev sysfs parent to usb_interface 
 assert target_set_ndev in s, "target_set_ndev not found in os_intfs.c"
 s = s.replace(target_set_ndev, replacement_set_ndev, 1)
 
+if native:
+    # The HAL shim must only accept a netdev owned by this exact driver.
+    s += """
+int hkg_is_usb_wifi(struct net_device *dev)
+{
+    return is_rtw_ndev(dev);
+}
+EXPORT_SYMBOL_GPL(hkg_is_usb_wifi);
+"""
 open(p_intfs, "w").write(s)
 print("Successfully patched os_dep/linux/os_intfs.c")
 
@@ -574,7 +587,8 @@ replacement_recv = """\t\t/* After eth_type_trans process , pkt->data pointer wi
 \t\t}"""
 
 assert target_recv in r, "target_recv not found in recv_linux.c"
-r = r.replace(target_recv, replacement_recv, 1)
+if not native:
+    r = r.replace(target_recv, replacement_recv, 1)
 open(p_recv, "w").write(r)
 print("Successfully patched os_dep/linux/recv_linux.c")
 
@@ -650,12 +664,13 @@ replacement_xmit = """\trtw_check_xmit_resource(padapter, pkt);
 \t}"""
 
 assert target_xmit in x, "target_xmit not found in xmit_linux.c"
-x = x.replace(target_xmit, replacement_xmit, 1)
+if not native:
+    x = x.replace(target_xmit, replacement_xmit, 1)
 open(p_xmit, "w").write(x)
 print("Successfully patched os_dep/linux/xmit_linux.c")
 '
 
-git diff --stat
+if [ "$HKG_NATIVE" != 1 ]; then git diff --stat; fi
 
 prepare_kernel() {
     local cfg_file="$1"
@@ -713,6 +728,11 @@ EOF
 EOF
     touch include/config/auto.conf include/generated/autoconf.h include/config/kernel.release include/generated/utsrelease.h
 }
+
+if [ "$HKG_NATIVE" = 1 ]; then
+    source /project/native_wifi/modules.sh
+    exit 0
+fi
 
 OUT_MODS="/mnt/host/g/github/HKG_headunit_usbwifi/package_usbwifi_hotspot/modules"
 mkdir -p "$OUT_MODS"

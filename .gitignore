@@ -76,3 +76,4 @@ log/
 *~
 *.patch
 
+/package_usbwifi_hotspot/build-native/
