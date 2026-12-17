@@ -77,10 +77,57 @@ For logs, USB reconnection troubleshooting and removal instructions, see the [in
 
 ## How it works
 
-- The [native driver build](package_usbwifi_hotspot/native_wifi/modules.sh) builds the Realtek driver and Wi-Fi compatibility module for each platform. Android handles DHCP on the standard ports.
-- The [service](package_usbwifi_hotspot/native_wifi/service.sh) loads the Realtek driver as `wlan0`. It temporarily bind-mounts a [compatibility module](package_usbwifi_hotspot/native_wifi/bcmdhd.c) over `/system/wifi/bcmdhd.ko`. The module checks that the Realtek driver owns `wlan0`. The original file stays intact.
-- The service uses `NemAp` from `wireless.projection` to synchronize hotspot credentials and asks PhoneProjection to start Android’s SoftAP.
-- An [ARM Netlink listener](package_usbwifi_hotspot/native_wifi/wlan-watch.c) watches interface and IPv4 changes. When a replacement `wlan0` has a new interface index and an IPv4 address, the service requests a new iAP2 session.
+The USB adapter supplies the radio. Android runs the hotspot, assigns IP addresses and manages connected devices. The package makes the radio available where Android expects it and detects when a replacement interface needs a new projection session.
+
+```mermaid
+flowchart TD
+    USB["USB Wi-Fi adapter"] --> RTL["Realtek driver registers wlan0"]
+    RTL --> OS["Linux link and IPv4 events"]
+    OS --> Watch["wlan-watch wakes the service"]
+    Watch --> Check{"Realtek owns wlan0?"}
+    Check -->|No| Wait["Wait for the adapter or recheck initialization"]
+    Check -->|Yes| Sync["On a new interface, sync credentials with NemAp"]
+    Sync --> IP{"Does wlan0 have IPv4?"}
+    IP -->|No| AP["Request Android SoftAP through PhoneProjection"]
+    AP -->|Address assigned| OS
+    IP -->|Yes| New{"New interface since the last ready connection?"}
+    New -->|Yes| Session["Request a new iAP2 session"]
+    New -->|First connection or same interface| Idle["Wait for the next change"]
+    Session --> Idle
+```
+
+### How Android gets a native Wi-Fi interface
+
+The [driver build](package_usbwifi_hotspot/native_wifi/modules.sh) produces a pair of kernel modules for each supported platform. The [service](package_usbwifi_hotspot/native_wifi/service.sh) loads the Realtek driver, `88x2bu.ko`, with `ifname=wlan0`. Android’s Wi-Fi hardware abstraction layer (HAL) still expects to load a Broadcom module at `/system/wifi/bcmdhd.ko`.
+
+A small [compatibility module](package_usbwifi_hotspot/native_wifi/bcmdhd.c) handles that request. The service temporarily mounts it over the path Android already uses, leaving the original file intact. When Android loads the module, it looks up `wlan0` and asks the Realtek driver whether it owns that interface. If the adapter is absent or another driver owns the interface, the check fails with `ENODEV`.
+
+Once Android finishes booting and `persist.wifi.state` reaches `3`, the service uses `NemAp native` from `wireless.projection` to synchronize the hotspot credentials. If `wlan0` has no IPv4 address, it asks PhoneProjection to start Android’s hotspot. This is why **Built-in** is the right EPP setting even though the radio plugs into USB.
+
+### How the watcher avoids missing a reconnect
+
+An adapter can disappear and come back while the service is still waiting for Android to finish a command. By the time the command returns, checking for an interface named `wlan0` alone would make it look as though nothing happened.
+
+The [wlan-watch helper](package_usbwifi_hotspot/native_wifi/wlan-watch.c) handles this with one Linux Netlink socket and two design choices.
+
+- **Subscribe before checking.** The helper subscribes to link and IPv4 address changes before the first state check. It passes the open socket to the shell as file descriptor 3. While the shell runs Android commands, the kernel queues notifications on that socket. Each time the service waits again, it uses the same subscription.
+- **Read the current state after waking.** A notification tells the service when to look. The service checks Realtek ownership, the interface index (`ifindex`) and the current IPv4 address. If the socket buffer overflows, the helper wakes the service to read those values again.
+
+### Why the interface index matters
+
+Linux can reuse the name `wlan0` after unplugging the adapter. The driver unregisters the old interface, and the new one gets a fresh index. The service remembers the last index that had an IPv4 address. Here’s an example of what it sees during one session.
+
+| Event | Interface index | Service response |
+| --- | --- | --- |
+| First connection gets IPv4 | 5 | Remember 5 and let normal pairing proceed. |
+| Android renews the address | 5 | Keep the existing session. |
+| Adapter returns before the service sees it disappear | 8 | Synchronize credentials and wait for IPv4. |
+| Replacement interface gets IPv4 | 8 | Request a new iAP2 session and remember 8. |
+| More link notifications arrive | 8 | Skip duplicate session requests. |
+
+In steady state, the watcher sleeps until the kernel reports a change. If Linux registers the interface before the Realtek driver entry appears, or vice versa, the service checks again after one second. If the hotspot still lacks IPv4, it tries `NemAp up` up to three times at five-second intervals. A late address notification can still wake the service after those retries. If Netlink is unavailable, the service falls back to five-second checks.
+
+## Updates
 
 This fork builds only `usbwifi.native`. To update it, install the new native ZIP through NEMESIS and reboot. The original HKG dashboard and OTA channel apply only to the standalone package.
 
