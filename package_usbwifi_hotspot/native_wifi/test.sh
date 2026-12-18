@@ -24,14 +24,25 @@ am() { echo "$*" >> calls; }
 ip() { if [ -f ready ]; then echo "inet 192.168.0.1/24"; fi; }
 app_process() { echo "$*" >> calls; }
 # Strip entry points and remap the read-only device paths into this fixture.
-sed -e 's|^app=.*|app=.|' -e 's@/sys/class/@./sys/class/@g;s@/sys/module/@./sys/module/@g;s@/proc/@./proc/@g;s@/data/@./data/@g;s@/system/@./system/@g' \
+sed -e 's|^app=.*|app=.|' -e 's@/sys/class/@./sys/class/@g;s@/sys/module/@./sys/module/@g;s@/proc/@./proc/@g;s@/data/@./data/@g;s@/oem_data/@./oem_data/@g;s@/storage/@./storage/@g;s@/mnt/@./mnt/@g;s@/system/@./system/@g' \
     -e '/^case "\$0"/d' "$OLDPWD/wifi.sh" > fixture.sh
 sed -n '/^say()/,/^# Service entry point/p' "$OLDPWD/service.sh" | sed 's@/sys/class/@./sys/class/@g;s@/sys/module/@./sys/module/@g' >> fixture.sh
 . ./fixture.sh
 mkdir -p "$modules"
 touch "$modules/bcmdhd.ko"
+mkdir -p storage/usb0/packages
+touch storage/usb0/packages/usbwifi.native.zip
+preinstall=1
+jar_saved=$jar
+jar=
+rc=0
+preflight || rc=$?
+[ "$rc" = 34 ]
+grep -q 'preflight 34:' storage/usb0/usbwifi-preinstall.log
+preinstall=0
+jar=$jar_saved
 platform=unknown
-if preflight; then exit 1; fi
+if preflight; then exit 1; else [ "$?" = 31 ]; fi
 platform=tcc803x
 preflight
 kernel=wrong
@@ -43,7 +54,16 @@ if setup; then exit 1; fi
 rmdir sys/module/bcmdhd
 mkdir -p sys/module/88x2bu
 touch proc/kallsyms
+if preflight; then exit 1; else [ "$?" = 36 ]; fi
+echo UNKNOWN > sys/module/88x2bu/srcversion
 if setup; then exit 1; fi
+for fingerprint in 0DD24EA99E3843FD9961F61 9C73295CF23391D1A8233B6; do
+    echo "$fingerprint" > sys/module/88x2bu/srcversion
+    preflight
+done
+rm sys/module/88x2bu/srcversion
+echo '00000000 T hkg_is_usb_wifi [88x2bu]' > proc/kallsyms
+preflight
 rmdir sys/module/88x2bu
 echo "dev $target ext4 rw 0 0" > proc/mounts
 if setup; then exit 1; fi
