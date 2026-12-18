@@ -71,7 +71,7 @@ The build creates `HKG_T3U_Native_WLAN0.zip` in the repository root. The [native
    ```
 
 4. Install through NEMESIS. Remove the installer stick, plug in the Wi-Fi adapter and reboot to load the driver. Reboot after driver updates too.
-5. Open **HKG Archer T3U native Wi-Fi** in NEMESIS. Confirm the HAL bind is active, Realtek owns `wlan0` and it has an IPv4 address. For wireless CarPlay, pair the iPhone through the head unit’s wireless projection screen, then test music and Siri.
+5. Open **Wireless CarPlay for Gen5W Without Factory Wi-Fi** in NEMESIS. Confirm the HAL bind is active, Realtek owns `wlan0` and it has an IPv4 address. For wireless CarPlay, pair the iPhone through the head unit’s wireless projection screen, then test music and Siri.
 
 For logs, USB reconnection troubleshooting and removal instructions, see the [installation and troubleshooting guide](package_usbwifi_hotspot/native_wifi/README.md#install-and-verify).
 
